@@ -1,0 +1,41 @@
+# Set an existing UUID from public.candidate_profiles before running either request.
+@candidate_profile_id = 38cbe9bf-8e11-4226-acd6-27c183b6b22e
+
+GET http://127.0.0.1:8000/health
+
+###
+
+# Safe parser/source test: makes no PostgreSQL writes.
+POST http://127.0.0.1:8000/api/v1/collections/dou
+Content-Type: application/json
+
+{
+  "candidate_profile_id": "{{candidate_profile_id}}",
+  "dry_run": true
+}
+
+###
+
+POST http://127.0.0.1:8000/api/v1/collections/djinni
+Content-Type: application/json
+
+{
+  "candidate_profile_id": "{{candidate_profile_id}}",
+  "dry_run": true
+}
+
+
+###
+
+# Local Ollama fit analysis of already-collected vacancies. dry_run=true analyses but does not save.
+# Slow: a 27B local model needs about a minute or more per vacancy.
+POST http://127.0.0.1:8000/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "candidate_profile_id": "{{candidate_profile_id}}",
+  "source": "dou",
+  "limit": 1,
+  "dry_run": true
+}
+
