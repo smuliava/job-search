@@ -1,0 +1,403 @@
+from __future__ import annotations
+
+import json
+from contextlib import asynccontextmanager
+from datetime import date, datetime
+from typing import Any, AsyncIterator, Protocol
+from uuid import UUID
+
+from psycopg import AsyncConnection
+from psycopg.rows import dict_row
+
+from app.domain import CandidateProfile, NormalizedListing, VacancyForEvaluation
+from app.models import CollectionCounts, CollectionRunDetail, JobAnalysis
+
+
+def normalise_name(value: str) -> str:
+    return " ".join(value.casefold().split())
+
+
+def _json_default(value: object) -> str:
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    return str(value)  # Decimal and UUID values become plain strings/numbers for the prompt.
+
+
+SEARCHABLE_SKILL_CATEGORIES = (
+    "programming_language", "runtime", "framework", "library", "architecture", "accessibility",
+)
+
+
+class CollectionRepository(Protocol):
+    async def load_profile(self, profile_id: UUID) -> CandidateProfile | None: ...
+    async def load_skill_terms(self, profile_id: UUID) -> list[str]: ...
+    async def load_candidate_dossier(self, profile_id: UUID) -> dict[str, Any] | None: ...
+    async def load_vacancies_for_evaluation(self, profile_id: UUID, model: str, prompt_version: str, source: str | None, vacancy_id: UUID | None, limit: int) -> list[VacancyForEvaluation]: ...
+    async def save_evaluation(self, vacancy_id: UUID, profile_id: UUID, model: str, prompt_version: str, analysis: JobAnalysis, duration_ms: int, raw_response: dict[str, Any]) -> UUID: ...
+    async def ensure_source(self, name: str, base_url: str) -> UUID: ...
+    async def create_run(self, source_id: UUID, metadata: dict[str, object]) -> UUID: ...
+    async def persist_listing(self, source_id: UUID, run_id: UUID, listing: NormalizedListing) -> str: ...
+    async def finish_run(self, run_id: UUID, status: str, counts: CollectionCounts, error_message: str | None, metadata: dict[str, object]) -> None: ...
+    async def get_run(self, run_id: UUID) -> CollectionRunDetail | None: ...
+
+
+class PsycopgCollectionRepository:
+    def __init__(self, connection: AsyncConnection[dict[str, object]]) -> None:
+        self.connection = connection
+
+    async def load_profile(self, profile_id: UUID) -> CandidateProfile | None:
+        async with self.connection.cursor() as cursor:
+            await cursor.execute(
+                """
+                SELECT id, headline, location, remote_preference, employment_preferences
+                FROM public.candidate_profiles
+                WHERE id = %s
+                """,
+                (profile_id,),
+            )
+            row = await cursor.fetchone()
+        if row is None:
+            return None
+        preferences = row["employment_preferences"]
+        if isinstance(preferences, str):
+            preferences = json.loads(preferences)
+        return CandidateProfile(
+            id=row["id"], headline=row["headline"], location=row["location"],
+            remote_preference=row["remote_preference"], employment_preferences=preferences,
+        )
+
+    async def load_skill_terms(self, profile_id: UUID) -> list[str]:
+        """Return search terms (skills.normalized_name) for the candidate's skills in searchable categories.
+
+        Only skills flagged ``is_search_anchor`` are used. Categories are combined with OR (``= ANY``). Strongest skills come first so that
+        a cap on the number of queries keeps the most relevant ones.
+        """
+        async with self.connection.cursor() as cursor:
+            await cursor.execute(
+                """
+                SELECT s.normalized_name
+                FROM public.candidate_skills cs
+                JOIN public.skills s ON s.id = cs.skill_id
+                WHERE cs.candidate_id = %s
+                  AND s.is_search_anchor IS TRUE
+                  AND s.category = ANY(%s)
+                ORDER BY cs.years_experience DESC NULLS LAST, cs.last_used DESC NULLS LAST, s.normalized_name
+                """,
+                (profile_id, list(SEARCHABLE_SKILL_CATEGORIES)),
+            )
+            rows = await cursor.fetchall()
+        return [row["normalized_name"] for row in rows]
+
+    async def load_candidate_dossier(self, profile_id: UUID) -> dict[str, Any] | None:
+        """Assemble the verified candidate facts (profile, skills, experience, projects...) as JSON-safe data.
+
+        Contact details (name, email, phone, links) are deliberately excluded: the model does not need them.
+        """
+        async with self.connection.cursor() as cursor:
+            await cursor.execute(
+                """
+                SELECT headline, professional_summary, location, remote_preference, employment_preferences,
+                       salary_min, salary_max, salary_currency, salary_period
+                FROM public.candidate_profiles WHERE id = %s
+                """,
+                (profile_id,),
+            )
+            profile = await cursor.fetchone()
+            if profile is None:
+                return None
+            await cursor.execute(
+                """
+                SELECT s.name, s.category, cs.proficiency, cs.years_experience, cs.last_used
+                FROM public.candidate_skills cs JOIN public.skills s ON s.id = cs.skill_id
+                WHERE cs.candidate_id = %s
+                ORDER BY cs.years_experience DESC NULLS LAST, s.name
+                """,
+                (profile_id,),
+            )
+            skills = await cursor.fetchall()
+            await cursor.execute(
+                """
+                SELECT w.id, w.company_name, w.position, w.employment_type, w.start_date, w.end_date,
+                       w.is_current, w.description,
+                       COALESCE((SELECT array_agg(s.name ORDER BY s.name)
+                                 FROM public.experience_skills es JOIN public.skills s ON s.id = es.skill_id
+                                 WHERE es.experience_id = w.id), '{}') AS skills
+                FROM public.work_experiences w
+                WHERE w.candidate_id = %s
+                ORDER BY w.start_date DESC, w.sort_order
+                """,
+                (profile_id,),
+            )
+            experiences = await cursor.fetchall()
+            await cursor.execute(
+                """
+                SELECT a.experience_id, a.title, a.description, a.measurable_result
+                FROM public.achievements a JOIN public.work_experiences w ON w.id = a.experience_id
+                WHERE w.candidate_id = %s AND a.is_verified
+                """,
+                (profile_id,),
+            )
+            achievements = await cursor.fetchall()
+            await cursor.execute(
+                """
+                SELECT p.name, p.description, p.role,
+                       COALESCE((SELECT array_agg(s.name ORDER BY s.name)
+                                 FROM public.project_skills ps JOIN public.skills s ON s.id = ps.skill_id
+                                 WHERE ps.project_id = p.id), '{}') AS skills
+                FROM public.candidate_projects p WHERE p.candidate_id = %s
+                """,
+                (profile_id,),
+            )
+            projects = await cursor.fetchall()
+            await cursor.execute(
+                "SELECT institution, degree, field_of_study, start_date, end_date FROM public.candidate_education WHERE candidate_id = %s",
+                (profile_id,),
+            )
+            education = await cursor.fetchall()
+            await cursor.execute(
+                "SELECT language, proficiency FROM public.candidate_languages WHERE candidate_id = %s",
+                (profile_id,),
+            )
+            languages = await cursor.fetchall()
+        by_experience: dict[UUID, list[dict[str, Any]]] = {}
+        for item in achievements:
+            by_experience.setdefault(item["experience_id"], []).append(
+                {"title": item["title"], "description": item["description"], "measurable_result": item["measurable_result"]}
+            )
+        experience_rows = [
+            {**{key: value for key, value in row.items() if key != "id"}, "achievements": by_experience.get(row["id"], [])}
+            for row in experiences
+        ]
+        dossier = {
+            "profile": dict(profile), "skills": skills, "work_experience": experience_rows,
+            "projects": projects, "education": education, "languages": languages,
+        }
+        return json.loads(json.dumps(dossier, default=_json_default))
+
+    async def load_vacancies_for_evaluation(
+        self, profile_id: UUID, model: str, prompt_version: str, source: str | None, vacancy_id: UUID | None, limit: int,
+    ) -> list[VacancyForEvaluation]:
+        """Newest vacancies with a description; skips ones this candidate already has a completed evaluation for."""
+        async with self.connection.cursor() as cursor:
+            await cursor.execute(
+                """
+                SELECT v.id, v.title, v.description, v.seniority, v.location, v.remote_type, c.name AS company_name,
+                       (SELECT l.url FROM public.vacancy_listings l
+                        JOIN public.job_sources js ON js.id = l.source_id
+                        WHERE l.vacancy_id = v.id AND (%(source)s::text IS NULL OR js.name = %(source)s::text)
+                        ORDER BY l.last_seen_at DESC LIMIT 1) AS url
+                FROM public.vacancies v
+                LEFT JOIN public.companies c ON c.id = v.company_id
+                WHERE v.description IS NOT NULL
+                  AND (
+                    v.id = %(vacancy_id)s::uuid
+                    OR (
+                      %(vacancy_id)s::uuid IS NULL AND v.status = 'active'
+                      AND EXISTS (SELECT 1 FROM public.vacancy_listings l
+                                  JOIN public.job_sources js ON js.id = l.source_id
+                                  WHERE l.vacancy_id = v.id AND (%(source)s::text IS NULL OR js.name = %(source)s::text))
+                      AND NOT EXISTS (SELECT 1 FROM public.vacancy_evaluations e
+                                      WHERE e.vacancy_id = v.id AND e.candidate_id = %(candidate)s::uuid
+                                        AND e.model_name = %(model)s AND e.prompt_version = %(prompt)s
+                                        AND e.processing_status = 'completed')
+                    )
+                  )
+                ORDER BY v.published_at DESC NULLS LAST, v.first_seen_at DESC
+                LIMIT %(limit)s
+                """,
+                {"source": source, "vacancy_id": vacancy_id, "candidate": profile_id, "model": model,
+                 "prompt": prompt_version, "limit": limit},
+            )
+            rows = await cursor.fetchall()
+        return [
+            VacancyForEvaluation(
+                id=row["id"], title=row["title"], company_name=row["company_name"], description=row["description"],
+                seniority=row["seniority"], location=row["location"], remote_type=row["remote_type"], url=row["url"],
+            )
+            for row in rows
+        ]
+
+    async def save_evaluation(
+        self, vacancy_id: UUID, profile_id: UUID, model: str, prompt_version: str,
+        analysis: JobAnalysis, duration_ms: int, raw_response: dict[str, Any],
+    ) -> UUID:
+        async with self.connection.transaction():
+            async with self.connection.cursor() as cursor:
+                await cursor.execute(
+                    """
+                    INSERT INTO public.vacancy_evaluations
+                        (vacancy_id, candidate_id, model_name, prompt_version, overall_score, technical_score,
+                         experience_score, seniority_score, location_score, recommendation, summary,
+                         strengths, weaknesses, missing_skills, reasoning, processing_status,
+                         processing_time_ms, raw_response)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                            %s::jsonb, %s::jsonb, %s::jsonb, %s::jsonb, 'completed', %s, %s::jsonb)
+                    RETURNING id
+                    """,
+                    (vacancy_id, profile_id, model, prompt_version, analysis.overall_score, analysis.technical_score,
+                     analysis.experience_score, analysis.seniority_score, analysis.location_score,
+                     analysis.recommendation, analysis.summary, json.dumps(analysis.strengths),
+                     json.dumps(analysis.weaknesses),
+                     json.dumps([item.model_dump(mode="json") for item in analysis.missing_skills]),
+                     json.dumps({"findings_count": len(analysis.findings)}), duration_ms, json.dumps(raw_response)),
+                )
+                evaluation_id = (await cursor.fetchone())["id"]
+                for finding in analysis.findings:
+                    await cursor.execute(
+                        """
+                        INSERT INTO public.evaluation_findings
+                            (evaluation_id, finding_type, requirement, candidate_evidence, confidence)
+                        VALUES (%s, %s, %s, %s, %s)
+                        """,
+                        (evaluation_id, finding.finding_type, finding.requirement, finding.candidate_evidence,
+                         round(finding.confidence, 3)),
+                    )
+        return evaluation_id
+
+    async def ensure_source(self, name: str, base_url: str) -> UUID:
+        async with self.connection.cursor() as cursor:
+            await cursor.execute(
+                """
+                INSERT INTO public.job_sources (name, source_type, base_url, configuration)
+                VALUES (%s, 'rss', %s, %s::jsonb)
+                ON CONFLICT (name) DO UPDATE SET
+                    base_url = EXCLUDED.base_url,
+                    source_type = EXCLUDED.source_type,
+                    is_active = TRUE
+                RETURNING id
+                """,
+                (name, base_url, json.dumps({"collector": "rss"})),
+            )
+            row = await cursor.fetchone()
+        return row["id"]
+
+    async def create_run(self, source_id: UUID, metadata: dict[str, object]) -> UUID:
+        async with self.connection.cursor() as cursor:
+            await cursor.execute(
+                """
+                INSERT INTO public.collection_runs (source_id, metadata)
+                VALUES (%s, %s::jsonb)
+                RETURNING id
+                """,
+                (source_id, json.dumps(metadata)),
+            )
+            row = await cursor.fetchone()
+        return row["id"]
+
+    async def persist_listing(self, source_id: UUID, run_id: UUID, listing: NormalizedListing) -> str:
+        async with self.connection.transaction():
+            async with self.connection.cursor() as cursor:
+                await cursor.execute(
+                    "SELECT vacancy_id FROM public.vacancy_listings WHERE source_id = %s AND external_id = %s",
+                    (source_id, listing.external_id),
+                )
+                existing = await cursor.fetchone()
+                company_id: UUID | None = None
+                if listing.company_name:
+                    await cursor.execute(
+                        """
+                        INSERT INTO public.companies (name, normalized_name)
+                        VALUES (%s, %s)
+                        ON CONFLICT (normalized_name) DO UPDATE SET name = EXCLUDED.name
+                        RETURNING id
+                        """,
+                        (listing.company_name, normalise_name(listing.company_name)),
+                    )
+                    company_id = (await cursor.fetchone())["id"]
+                if existing:
+                    vacancy_id = existing["vacancy_id"]
+                    await cursor.execute(
+                        """
+                        UPDATE public.vacancies
+                        SET company_id = COALESCE(%s, company_id), title = %s, description = %s,
+                            seniority = %s, location = %s, remote_type = %s,
+                            published_at = COALESCE(%s, published_at), last_seen_at = NOW(), status = 'active'
+                        WHERE id = %s
+                        """,
+                        (company_id, listing.title, listing.description, listing.seniority, listing.location,
+                         listing.remote_type, listing.published_at, vacancy_id),
+                    )
+                    await cursor.execute(
+                        """
+                        UPDATE public.vacancy_listings
+                        SET collection_run_id = %s, url = %s, canonical_url = %s,
+                            published_at = COALESCE(%s, published_at), last_seen_at = NOW(), is_active = TRUE,
+                            raw_payload = %s::jsonb
+                        WHERE source_id = %s AND external_id = %s
+                        """,
+                        (run_id, listing.url, listing.canonical_url, listing.published_at,
+                         json.dumps(listing.raw_payload), source_id, listing.external_id),
+                    )
+                    return "updated"
+                await cursor.execute(
+                    """
+                    INSERT INTO public.vacancies
+                        (company_id, title, description, seniority, location, remote_type, published_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    RETURNING id
+                    """,
+                    (company_id, listing.title, listing.description, listing.seniority, listing.location,
+                     listing.remote_type, listing.published_at),
+                )
+                vacancy_id = (await cursor.fetchone())["id"]
+                await cursor.execute(
+                    """
+                    INSERT INTO public.vacancy_listings
+                        (vacancy_id, source_id, collection_run_id, external_id, url, canonical_url, published_at, raw_payload)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb)
+                    """,
+                    (vacancy_id, source_id, run_id, listing.external_id, listing.url, listing.canonical_url,
+                     listing.published_at, json.dumps(listing.raw_payload)),
+                )
+        return "created"
+
+    async def finish_run(self, run_id: UUID, status: str, counts: CollectionCounts, error_message: str | None, metadata: dict[str, object]) -> None:
+        async with self.connection.cursor() as cursor:
+            await cursor.execute(
+                """
+                UPDATE public.collection_runs
+                SET completed_at = NOW(), status = %s, items_found = %s, items_created = %s,
+                    items_updated = %s, items_failed = %s, error_message = %s, metadata = %s::jsonb
+                WHERE id = %s
+                """,
+                (status, counts.found, counts.created, counts.updated, counts.failed,
+                 error_message, json.dumps(metadata), run_id),
+            )
+
+    async def get_run(self, run_id: UUID) -> CollectionRunDetail | None:
+        async with self.connection.cursor() as cursor:
+            await cursor.execute(
+                """
+                SELECT r.id, s.name AS source, r.status, r.started_at, r.completed_at,
+                       r.items_found, r.items_created, r.items_updated, r.items_failed,
+                       r.error_message, r.metadata
+                FROM public.collection_runs r
+                JOIN public.job_sources s ON s.id = r.source_id
+                WHERE r.id = %s
+                """,
+                (run_id,),
+            )
+            row = await cursor.fetchone()
+        if row is None:
+            return None
+        metadata = row["metadata"]
+        if isinstance(metadata, str):
+            metadata = json.loads(metadata)
+        return CollectionRunDetail(
+            id=row["id"], source=row["source"], status=row["status"], started_at=row["started_at"],
+            completed_at=row["completed_at"], counts=CollectionCounts(
+                found=row["items_found"], created=row["items_created"], updated=row["items_updated"],
+                failed=row["items_failed"], duplicates=metadata.get("duplicates", 0), too_old=metadata.get("too_old", 0),
+            ), error_message=row["error_message"], metadata=metadata,
+        )
+
+
+class Database:
+    def __init__(self, database_url: str) -> None:
+        self.database_url = database_url
+
+    @asynccontextmanager
+    async def session(self) -> AsyncIterator[PsycopgCollectionRepository]:
+        async with await AsyncConnection.connect(self.database_url, row_factory=dict_row) as connection:
+            yield PsycopgCollectionRepository(connection)
+

@@ -1,0 +1,2 @@
+"""Job-search collection service."""
+

@@ -1,0 +1,13 @@
+{
+  "dou": {
+    "categories": ["Front+End", "Node.js", "Java"],
+    "remote": true
+  },
+  "djinni": {
+    "primary_keywords": {
+      "Frontend & JS": ["JavaScript", "Angular", "React", "Node.js", "Fullstack", "TypeScript"],
+      "Backend & Systems": ["Java"],
+      "Architecture & Leadership": ["Architect", "Lead", "CTO"]
+    }
+  }
+}
