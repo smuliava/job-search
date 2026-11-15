@@ -13,6 +13,7 @@ from app.config import Settings
 from app.logging import configure_logging
 from app.analyzer import JobAnalyzer
 from app.evaluation_service import EvaluationService
+from app.linkedin import GuestJobFetcher, ImapMailbox, LinkedInWorker, run_forever
 from app.models import (
     CollectionRequest, CollectionRunDetail, CollectionRunResponse, EvaluationRequest, EvaluationRunResponse,
 )
@@ -27,11 +28,50 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     configure_logging(settings.log_dir)
     logger = logging.getLogger("job_search")
 
+    evaluation_lock = asyncio.Lock()  # Shared: only one local-model run at a time across all requests.
+
+    def build_evaluation_service(database: Database) -> EvaluationService:
+        ollama = OllamaClient(
+            client_factory=lambda: httpx.AsyncClient(timeout=settings.ollama_timeout_seconds),
+            base_url=settings.ollama_base_url, model=settings.ollama_model, num_ctx=settings.ollama_num_ctx,
+        )
+        return EvaluationService(database.session, JobAnalyzer(ollama), logger, evaluation_lock)
+
+    def build_linkedin_worker(database: Database) -> LinkedInWorker | None:
+        if not (settings.imap_user and settings.imap_password):
+            logger.info("linkedin_worker_disabled", extra={"reason": "IMAP_USER / IMAP_PASSWORD not set"})
+            return None
+        profile_id = UUID(settings.linkedin_candidate_profile_id) if settings.linkedin_candidate_profile_id else None
+        logger.info("linkedin_worker_enabled", extra={
+            "imap_host": settings.imap_host, "imap_port": settings.imap_port, "imap_user": settings.imap_user,
+            "folder": settings.linkedin_folder, "poll_seconds": settings.linkedin_poll_seconds,
+            "ollama_scoring": profile_id is not None, "candidate_profile_id": profile_id,
+        })
+
+        async def score_new_listings(count: int) -> None:
+            if profile_id is not None:
+                await build_evaluation_service(database).evaluate(profile_id, "linkedin", None, count, False)
+
+        return LinkedInWorker(
+            ImapMailbox(settings.imap_host, settings.imap_port, settings.imap_user, settings.imap_password, settings.linkedin_folder, logger),
+            database.session,
+            GuestJobFetcher(lambda: httpx.AsyncClient(timeout=settings.http_timeout_seconds, follow_redirects=True), logger=logger),
+            logger, score_new_listings,
+        )
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        poller: asyncio.Task[None] | None = None
         if settings.database_url:
             app.state.database = Database(settings.database_url)
-        yield
+            worker = build_linkedin_worker(app.state.database)
+            if worker is not None:
+                poller = asyncio.create_task(run_forever(worker, settings.linkedin_poll_seconds, logger))
+        try:
+            yield
+        finally:
+            if poller is not None:
+                poller.cancel()
 
     app = FastAPI(title="Job Search Collector", version="0.1.0", lifespan=lifespan)
 
@@ -57,17 +97,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except SourceUnavailableError as exc:
             raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=exc.response.model_dump(mode="json")) from exc
 
-    evaluation_lock = asyncio.Lock()  # Shared: only one local-model run at a time across all requests.
-
     def get_evaluation_service(request: Request) -> EvaluationService:
         database = getattr(request.app.state, "database", None)
         if database is None:
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="DATABASE_URL is not configured")
-        ollama = OllamaClient(
-            client_factory=lambda: httpx.AsyncClient(timeout=settings.ollama_timeout_seconds),
-            base_url=settings.ollama_base_url, model=settings.ollama_model, num_ctx=settings.ollama_num_ctx,
-        )
-        return EvaluationService(database.session, JobAnalyzer(ollama), logger, evaluation_lock)
+        return build_evaluation_service(database)
 
     @app.post("/api/v1/evaluations", response_model=EvaluationRunResponse)
     async def evaluate_vacancies(body: EvaluationRequest, service: EvaluationService = Depends(get_evaluation_service)) -> EvaluationRunResponse:

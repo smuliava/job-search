@@ -142,8 +142,16 @@ class OllamaClient:
                 "expires_at": loaded.get("expires_at") if loaded else None,
             })
         emit("request_sent", {
+            "url": f"{self.base_url}/api/chat", "model": self.model, "keep_alive": self.keep_alive,
             "prompt_chars": sum(len(message["content"]) for message in messages),
-            "num_ctx": self.num_ctx, "temperature": temperature,
+            "num_ctx": self.num_ctx, "temperature": temperature, "think": payload["think"],
+            "schema_fields": list((schema.get("properties") or {}).keys()),
+            "messages": [
+                {"role": message["role"], "chars": len(message["content"]),
+                 # The system message embeds the whole candidate profile: log only its head. User message is logged in full.
+                 "content": message["content"] if message["role"] != "system" else message["content"][:300] + "..."}
+                for message in messages
+            ],
         })
         state = _StreamState()
         heartbeat = asyncio.create_task(_heartbeat(state, emit, heartbeat_seconds))
@@ -153,7 +161,7 @@ class OllamaClient:
             heartbeat.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await heartbeat
-        emit("completed", _metrics(state))
+        emit("completed", {**_metrics(state), "answer_preview": state.text[:500]})
         if state.done_reason == "length":
             raise OllamaError("Ollama answer was truncated; increase OLLAMA_NUM_CTX")
         try:
@@ -168,6 +176,7 @@ class OllamaClient:
         try:
             async with self.client_factory() as client:
                 async with client.stream("POST", f"{self.base_url}/api/chat", json=payload) as response:
+                    emit("response_started", {"status_code": response.status_code})
                     if response.status_code >= 400:
                         raise OllamaError(f"Ollama returned HTTP {response.status_code} (is model '{self.model}' pulled?)")
                     async for line in response.aiter_lines():

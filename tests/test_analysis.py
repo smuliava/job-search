@@ -76,7 +76,7 @@ async def test_progress_events_report_model_state_and_ollama_metrics() -> None:
     )
 
     names = [name for name, _ in events]
-    assert names == ["model_status", "request_sent", "first_token", "completed"]
+    assert names == ["model_status", "request_sent", "response_started", "first_token", "completed"]
     data = dict(events)
     assert data["model_status"]["model_loaded"] is True and data["model_status"]["size_vram_gb"] == 14.0
     assert data["request_sent"]["num_ctx"] == 16384
@@ -181,7 +181,7 @@ async def test_run_logs_each_stage_with_vacancy_context(caplog) -> None:
     messages = [record.getMessage() for record in caplog.records]
     assert messages == [
         "evaluation_run_started", "candidate_dossier_loaded", "vacancies_selected", "vacancy_analysis_started",
-        "model_model_status", "model_request_sent", "model_first_token", "model_completed", "analysis_result",
+        "model_model_status", "model_request_sent", "model_response_started", "model_first_token", "model_completed", "analysis_result",
         "vacancy_analysis_finished", "evaluation_run_finished",
     ]
     result = next(r for r in caplog.records if r.getMessage() == "analysis_result")

@@ -34,7 +34,8 @@ class CollectionRepository(Protocol):
     async def load_candidate_dossier(self, profile_id: UUID) -> dict[str, Any] | None: ...
     async def load_vacancies_for_evaluation(self, profile_id: UUID, model: str, prompt_version: str, source: str | None, vacancy_id: UUID | None, limit: int) -> list[VacancyForEvaluation]: ...
     async def save_evaluation(self, vacancy_id: UUID, profile_id: UUID, model: str, prompt_version: str, analysis: JobAnalysis, duration_ms: int, raw_response: dict[str, Any]) -> UUID: ...
-    async def ensure_source(self, name: str, base_url: str) -> UUID: ...
+    async def ensure_source(self, name: str, base_url: str, source_type: str = "rss") -> UUID: ...
+    async def listing_exists(self, source_id: UUID, external_id: str) -> bool: ...
     async def create_run(self, source_id: UUID, metadata: dict[str, object]) -> UUID: ...
     async def persist_listing(self, source_id: UUID, run_id: UUID, listing: NormalizedListing) -> str: ...
     async def finish_run(self, run_id: UUID, status: str, counts: CollectionCounts, error_message: str | None, metadata: dict[str, object]) -> None: ...
@@ -254,19 +255,27 @@ class PsycopgCollectionRepository:
                     )
         return evaluation_id
 
-    async def ensure_source(self, name: str, base_url: str) -> UUID:
+    async def listing_exists(self, source_id: UUID, external_id: str) -> bool:
+        async with self.connection.cursor() as cursor:
+            await cursor.execute(
+                "SELECT 1 FROM public.vacancy_listings WHERE source_id = %s AND external_id = %s",
+                (source_id, external_id),
+            )
+            return await cursor.fetchone() is not None
+
+    async def ensure_source(self, name: str, base_url: str, source_type: str = "rss") -> UUID:
         async with self.connection.cursor() as cursor:
             await cursor.execute(
                 """
                 INSERT INTO public.job_sources (name, source_type, base_url, configuration)
-                VALUES (%s, 'rss', %s, %s::jsonb)
+                VALUES (%s, %s, %s, %s::jsonb)
                 ON CONFLICT (name) DO UPDATE SET
                     base_url = EXCLUDED.base_url,
                     source_type = EXCLUDED.source_type,
                     is_active = TRUE
                 RETURNING id
                 """,
-                (name, base_url, json.dumps({"collector": "rss"})),
+                (name, source_type, base_url, json.dumps({"collector": source_type})),
             )
             row = await cursor.fetchone()
         return row["id"]
