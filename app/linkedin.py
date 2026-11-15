@@ -169,7 +169,7 @@ class ImapMailbox:
 class GuestJobFetcher:
     """Phase B HTTP client: unauthenticated guest endpoint, browser User-Agent, polite 3-5 s jitter between requests."""
 
-    def __init__(self, client_factory: Callable[[], httpx.AsyncClient], min_delay: float = 3.0, max_delay: float = 5.0,
+    def __init__(self, client_factory: Callable[[], httpx.AsyncClient], min_delay: float = 8.0, max_delay: float = 35.0,
                  sleep: Callable[[float], Awaitable[None]] = asyncio.sleep, logger: logging.Logger | None = None) -> None:
         self.client_factory = client_factory
         self.min_delay, self.max_delay, self.sleep = min_delay, max_delay, sleep

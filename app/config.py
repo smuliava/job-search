@@ -28,6 +28,7 @@ class Settings:
     linkedin_folder: str = "linkedin-jobs"
     linkedin_poll_seconds: float = 180.0  # Clamped to 2-5 minutes.
     linkedin_candidate_profile_id: str | None = None  # When set, new LinkedIn vacancies are scored by Ollama.
+    collection_candidate_profile_id: str | None = None  # Enables the DOU and Djinni workers (every 10-15 min).
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -48,6 +49,7 @@ class Settings:
             linkedin_folder=os.getenv("LINKEDIN_IMAP_FOLDER", "linkedin-jobs"),
             linkedin_poll_seconds=min(300.0, max(120.0, float(os.getenv("LINKEDIN_POLL_SECONDS", "180")))),
             linkedin_candidate_profile_id=os.getenv("LINKEDIN_CANDIDATE_PROFILE_ID") or None,
+            collection_candidate_profile_id=os.getenv("COLLECTION_CANDIDATE_PROFILE_ID") or os.getenv("LINKEDIN_CANDIDATE_PROFILE_ID") or None,
         )
 
 

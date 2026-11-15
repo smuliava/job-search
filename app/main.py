@@ -21,6 +21,7 @@ from app.ollama import OllamaClient
 from app.repository import Database
 from app.service import CollectionService, ProfileNotFoundError, SourceUnavailableError
 from app.sources import DjinniRssAdapter, DouRssAdapter
+from app.workers import run_collection_forever
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -59,19 +60,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             logger, score_new_listings,
         )
 
+    def build_collection_workers(database: Database) -> list[asyncio.Task[None]]:
+        if not settings.collection_candidate_profile_id:
+            logger.info("collection_workers_disabled", extra={"reason": "COLLECTION_CANDIDATE_PROFILE_ID / LINKEDIN_CANDIDATE_PROFILE_ID not set"})
+            return []
+        profile_id = UUID(settings.collection_candidate_profile_id)
+        service = CollectionService.create(
+            repository_factory=database.session,
+            client_factory=lambda: httpx.AsyncClient(timeout=settings.http_timeout_seconds, follow_redirects=True),
+            logger=logger,
+        )
+        tasks: list[asyncio.Task[None]] = []
+        for adapter in (DouRssAdapter(), DjinniRssAdapter()):
+            tasks.append(asyncio.create_task(run_collection_forever(adapter, service, profile_id, logger)))
+        return tasks
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        poller: asyncio.Task[None] | None = None
+        tasks: list[asyncio.Task[None]] = []
         if settings.database_url:
             app.state.database = Database(settings.database_url)
             worker = build_linkedin_worker(app.state.database)
             if worker is not None:
-                poller = asyncio.create_task(run_forever(worker, settings.linkedin_poll_seconds, logger))
+                tasks.append(asyncio.create_task(run_forever(worker, settings.linkedin_poll_seconds, logger)))
+            tasks.extend(build_collection_workers(app.state.database))
         try:
             yield
         finally:
-            if poller is not None:
-                poller.cancel()
+            for task in tasks:
+                task.cancel()
 
     app = FastAPI(title="Job Search Collector", version="0.1.0", lifespan=lifespan)
 
