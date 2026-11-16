@@ -1,5 +1,5 @@
 create database job_search
-    with owner smuliava;
+    with owner [please provide owner];
 
 -- Unknown how to generate base type type
 
@@ -288,26 +288,26 @@ comment on type pg_catalog.xid8 is 'full transaction id';
 create domain information_schema.cardinal_number as integer
     constraint cardinal_number_domain_check check (VALUE >= 0);
 
-alter domain information_schema.cardinal_number owner to smuliava;
+alter domain information_schema.cardinal_number owner to [please provide owner];
 
 create domain information_schema.character_data as varchar;
 
-alter domain information_schema.character_data owner to smuliava;
+alter domain information_schema.character_data owner to [please provide owner];
 
 create domain information_schema.sql_identifier as name;
 
-alter domain information_schema.sql_identifier owner to smuliava;
+alter domain information_schema.sql_identifier owner to [please provide owner];
 
 create domain information_schema.time_stamp as timestamp(2) with time zone
     default CURRENT_TIMESTAMP(2);
 
-alter domain information_schema.time_stamp owner to smuliava;
+alter domain information_schema.time_stamp owner to [please provide owner];
 
 create domain information_schema.yes_or_no as varchar(3)
     constraint yes_or_no_check check ((VALUE)::text = ANY
                                       ((ARRAY ['YES'::character varying, 'NO'::character varying])::text[]));
 
-alter domain information_schema.yes_or_no owner to smuliava;
+alter domain information_schema.yes_or_no owner to [please provide owner];
 
 create table pg_catalog.pg_default_acl
 (
@@ -867,7 +867,7 @@ create table information_schema.sql_features
 );
 
 alter table information_schema.sql_features
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.sql_features to public;
 
@@ -881,7 +881,7 @@ create table information_schema.sql_implementation_info
 );
 
 alter table information_schema.sql_implementation_info
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.sql_implementation_info to public;
 
@@ -895,7 +895,7 @@ create table information_schema.sql_parts
 );
 
 alter table information_schema.sql_parts
-    owner to smuliava;
+    owner to [please provide owner];
 
 create table information_schema.sql_sizing
 (
@@ -906,7 +906,7 @@ create table information_schema.sql_sizing
 );
 
 alter table information_schema.sql_sizing
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.sql_sizing to public;
 
@@ -928,7 +928,7 @@ create table public.companies
 );
 
 alter table public.companies
-    owner to smuliava;
+    owner to [please provide owner];
 
 create table public.skills
 (
@@ -945,7 +945,7 @@ create table public.skills
 );
 
 alter table public.skills
-    owner to smuliava;
+    owner to [please provide owner];
 
 create table public.job_sources
 (
@@ -965,7 +965,7 @@ create table public.job_sources
 );
 
 alter table public.job_sources
-    owner to smuliava;
+    owner to [please provide owner];
 
 create table public.candidate_profiles
 (
@@ -998,7 +998,7 @@ create table public.candidate_profiles
 );
 
 alter table public.candidate_profiles
-    owner to smuliava;
+    owner to [please provide owner];
 
 create unique index uq_candidate_active_profile
     on public.candidate_profiles (is_active)
@@ -1023,7 +1023,7 @@ create table public.candidate_skills
 );
 
 alter table public.candidate_skills
-    owner to smuliava;
+    owner to [please provide owner];
 
 create index idx_candidate_skills_candidate
     on public.candidate_skills (candidate_id);
@@ -1055,7 +1055,7 @@ create table public.work_experiences
 );
 
 alter table public.work_experiences
-    owner to smuliava;
+    owner to [please provide owner];
 
 create index idx_work_experiences_candidate
     on public.work_experiences (candidate_id);
@@ -1073,7 +1073,7 @@ create table public.experience_skills
 );
 
 alter table public.experience_skills
-    owner to smuliava;
+    owner to [please provide owner];
 
 create table public.achievements
 (
@@ -1091,7 +1091,7 @@ create table public.achievements
 );
 
 alter table public.achievements
-    owner to smuliava;
+    owner to [please provide owner];
 
 create table public.candidate_projects
 (
@@ -1111,7 +1111,7 @@ create table public.candidate_projects
 );
 
 alter table public.candidate_projects
-    owner to smuliava;
+    owner to [please provide owner];
 
 create table public.project_skills
 (
@@ -1126,7 +1126,7 @@ create table public.project_skills
 );
 
 alter table public.project_skills
-    owner to smuliava;
+    owner to [please provide owner];
 
 create table public.candidate_education
 (
@@ -1146,7 +1146,7 @@ create table public.candidate_education
 );
 
 alter table public.candidate_education
-    owner to smuliava;
+    owner to [please provide owner];
 
 create table public.candidate_languages
 (
@@ -1163,7 +1163,7 @@ create table public.candidate_languages
 );
 
 alter table public.candidate_languages
-    owner to smuliava;
+    owner to [please provide owner];
 
 create table public.collection_runs
 (
@@ -1188,7 +1188,7 @@ create table public.collection_runs
 );
 
 alter table public.collection_runs
-    owner to smuliava;
+    owner to [please provide owner];
 
 create table public.vacancies
 (
@@ -1225,7 +1225,7 @@ create table public.vacancies
 );
 
 alter table public.vacancies
-    owner to smuliava;
+    owner to [please provide owner];
 
 create index idx_vacancies_status_published
     on public.vacancies (status asc, published_at desc);
@@ -1258,7 +1258,7 @@ create table public.vacancy_listings
 );
 
 alter table public.vacancy_listings
-    owner to smuliava;
+    owner to [please provide owner];
 
 create index idx_vacancy_listings_vacancy
     on public.vacancy_listings (vacancy_id);
@@ -1294,7 +1294,7 @@ create table public.vacancy_skills
 );
 
 alter table public.vacancy_skills
-    owner to smuliava;
+    owner to [please provide owner];
 
 create index idx_vacancy_skills_skill
     on public.vacancy_skills (skill_id, requirement_type);
@@ -1351,7 +1351,7 @@ create table public.vacancy_evaluations
 );
 
 alter table public.vacancy_evaluations
-    owner to smuliava;
+    owner to [please provide owner];
 
 create index idx_evaluations_vacancy
     on public.vacancy_evaluations (vacancy_id asc, evaluated_at desc);
@@ -1388,7 +1388,7 @@ create table public.evaluation_findings
 );
 
 alter table public.evaluation_findings
-    owner to smuliava;
+    owner to [please provide owner];
 
 create index idx_evaluation_findings_evaluation
     on public.evaluation_findings (evaluation_id);
@@ -1422,7 +1422,7 @@ create table public.cv_versions
 );
 
 alter table public.cv_versions
-    owner to smuliava;
+    owner to [please provide owner];
 
 create index idx_cv_versions_candidate
     on public.cv_versions (candidate_id asc, created_at desc);
@@ -1461,7 +1461,7 @@ create table public.generated_documents
 );
 
 alter table public.generated_documents
-    owner to smuliava;
+    owner to [please provide owner];
 
 create index idx_generated_documents_cv
     on public.generated_documents (cv_version_id);
@@ -1493,7 +1493,7 @@ create table public.job_applications
 );
 
 alter table public.job_applications
-    owner to smuliava;
+    owner to [please provide owner];
 
 create index idx_applications_status
     on public.job_applications (status asc, updated_at desc);
@@ -1517,7 +1517,7 @@ create table public.application_events
 );
 
 alter table public.application_events
-    owner to smuliava;
+    owner to [please provide owner];
 
 create table public.notification_events
 (
@@ -1548,7 +1548,7 @@ create table public.notification_events
 );
 
 alter table public.notification_events
-    owner to smuliava;
+    owner to [please provide owner];
 
 create index idx_notifications_pending
     on public.notification_events (created_at)
@@ -1568,7 +1568,7 @@ create table public.skill_aliases
 );
 
 alter table public.skill_aliases
-    owner to smuliava;
+    owner to [please provide owner];
 
 create view pg_catalog.pg_roles as
 -- missing source code
@@ -1895,7 +1895,7 @@ create view information_schema.information_schema_catalog_name(catalog_name) as
 ;
 
 alter table information_schema.information_schema_catalog_name
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.information_schema_catalog_name to public;
 
@@ -1904,7 +1904,7 @@ create view information_schema.applicable_roles(grantee, role_name, is_grantable
 ;
 
 alter table information_schema.applicable_roles
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.applicable_roles to public;
 
@@ -1913,7 +1913,7 @@ create view information_schema.administrable_role_authorizations(grantee, role_n
 ;
 
 alter table information_schema.administrable_role_authorizations
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.administrable_role_authorizations to public;
 
@@ -1929,7 +1929,7 @@ as
 ;
 
 alter table information_schema.attributes
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.attributes to public;
 
@@ -1941,7 +1941,7 @@ as
 ;
 
 alter table information_schema.character_sets
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.character_sets to public;
 
@@ -1952,7 +1952,7 @@ create view information_schema.check_constraint_routine_usage
 ;
 
 alter table information_schema.check_constraint_routine_usage
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.check_constraint_routine_usage to public;
 
@@ -1961,7 +1961,7 @@ create view information_schema.check_constraints(constraint_catalog, constraint_
 ;
 
 alter table information_schema.check_constraints
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.check_constraints to public;
 
@@ -1970,7 +1970,7 @@ create view information_schema.collations(collation_catalog, collation_schema, c
 ;
 
 alter table information_schema.collations
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.collations to public;
 
@@ -1981,7 +1981,7 @@ create view information_schema.collation_character_set_applicability
 ;
 
 alter table information_schema.collation_character_set_applicability
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.collation_character_set_applicability to public;
 
@@ -1991,7 +1991,7 @@ create view information_schema.column_column_usage
 ;
 
 alter table information_schema.column_column_usage
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.column_column_usage to public;
 
@@ -2001,7 +2001,7 @@ create view information_schema.column_domain_usage
 ;
 
 alter table information_schema.column_domain_usage
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.column_domain_usage to public;
 
@@ -2011,7 +2011,7 @@ create view information_schema.column_privileges
 ;
 
 alter table information_schema.column_privileges
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.column_privileges to public;
 
@@ -2021,7 +2021,7 @@ create view information_schema.column_udt_usage
 ;
 
 alter table information_schema.column_udt_usage
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.column_udt_usage to public;
 
@@ -2161,7 +2161,7 @@ WHERE NOT pg_is_other_temp_schema(nc.oid)
        has_column_privilege(c.oid, a.attnum, 'SELECT, INSERT, UPDATE, REFERENCES'::text));
 
 alter table information_schema.columns
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.columns to public;
 
@@ -2172,7 +2172,7 @@ create view information_schema.constraint_column_usage
 ;
 
 alter table information_schema.constraint_column_usage
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.constraint_column_usage to public;
 
@@ -2182,7 +2182,7 @@ create view information_schema.constraint_table_usage
 ;
 
 alter table information_schema.constraint_table_usage
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.constraint_table_usage to public;
 
@@ -2194,7 +2194,7 @@ as
 ;
 
 alter table information_schema.domain_constraints
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.domain_constraints to public;
 
@@ -2204,7 +2204,7 @@ create view information_schema.domain_udt_usage
 ;
 
 alter table information_schema.domain_udt_usage
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.domain_udt_usage to public;
 
@@ -2219,7 +2219,7 @@ as
 ;
 
 alter table information_schema.domains
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.domains to public;
 
@@ -2228,7 +2228,7 @@ create view information_schema.enabled_roles(role_name) as
 ;
 
 alter table information_schema.enabled_roles
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.enabled_roles to public;
 
@@ -2240,7 +2240,7 @@ as
 ;
 
 alter table information_schema.key_column_usage
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.key_column_usage to public;
 
@@ -2256,7 +2256,7 @@ as
 ;
 
 alter table information_schema.parameters
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.parameters to public;
 
@@ -2268,7 +2268,7 @@ as
 ;
 
 alter table information_schema.referential_constraints
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.referential_constraints to public;
 
@@ -2278,7 +2278,7 @@ create view information_schema.role_column_grants
 ;
 
 alter table information_schema.role_column_grants
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.role_column_grants to public;
 
@@ -2290,7 +2290,7 @@ as
 ;
 
 alter table information_schema.routine_column_usage
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.routine_column_usage to public;
 
@@ -2302,7 +2302,7 @@ as
 ;
 
 alter table information_schema.routine_privileges
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.routine_privileges to public;
 
@@ -2314,7 +2314,7 @@ as
 ;
 
 alter table information_schema.role_routine_grants
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.role_routine_grants to public;
 
@@ -2324,7 +2324,7 @@ create view information_schema.routine_routine_usage
 ;
 
 alter table information_schema.routine_routine_usage
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.routine_routine_usage to public;
 
@@ -2336,7 +2336,7 @@ as
 ;
 
 alter table information_schema.routine_sequence_usage
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.routine_sequence_usage to public;
 
@@ -2348,7 +2348,7 @@ as
 ;
 
 alter table information_schema.routine_table_usage
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.routine_table_usage to public;
 
@@ -2377,7 +2377,7 @@ as
 ;
 
 alter table information_schema.routines
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.routines to public;
 
@@ -2389,7 +2389,7 @@ as
 ;
 
 alter table information_schema.schemata
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.schemata to public;
 
@@ -2401,7 +2401,7 @@ as
 ;
 
 alter table information_schema.sequences
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.sequences to public;
 
@@ -2413,7 +2413,7 @@ as
 ;
 
 alter table information_schema.table_constraints
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.table_constraints to public;
 
@@ -2423,7 +2423,7 @@ create view information_schema.table_privileges
 ;
 
 alter table information_schema.table_privileges
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.table_privileges to public;
 
@@ -2433,7 +2433,7 @@ create view information_schema.role_table_grants
 ;
 
 alter table information_schema.role_table_grants
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.role_table_grants to public;
 
@@ -2446,7 +2446,7 @@ as
 ;
 
 alter table information_schema.tables
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.tables to public;
 
@@ -2457,7 +2457,7 @@ create view information_schema.transforms
 ;
 
 alter table information_schema.transforms
-    owner to smuliava;
+    owner to [please provide owner];
 
 create view information_schema.triggered_update_columns
             (trigger_catalog, trigger_schema, trigger_name, event_object_catalog, event_object_schema,
@@ -2467,7 +2467,7 @@ as
 ;
 
 alter table information_schema.triggered_update_columns
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.triggered_update_columns to public;
 
@@ -2481,7 +2481,7 @@ as
 ;
 
 alter table information_schema.triggers
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.triggers to public;
 
@@ -2491,7 +2491,7 @@ create view information_schema.udt_privileges
 ;
 
 alter table information_schema.udt_privileges
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.udt_privileges to public;
 
@@ -2501,7 +2501,7 @@ create view information_schema.role_udt_grants
 ;
 
 alter table information_schema.role_udt_grants
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.role_udt_grants to public;
 
@@ -2511,7 +2511,7 @@ create view information_schema.usage_privileges
 ;
 
 alter table information_schema.usage_privileges
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.usage_privileges to public;
 
@@ -2521,7 +2521,7 @@ create view information_schema.role_usage_grants
 ;
 
 alter table information_schema.role_usage_grants
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.role_usage_grants to public;
 
@@ -2537,7 +2537,7 @@ as
 ;
 
 alter table information_schema.user_defined_types
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.user_defined_types to public;
 
@@ -2547,7 +2547,7 @@ create view information_schema.view_column_usage
 ;
 
 alter table information_schema.view_column_usage
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.view_column_usage to public;
 
@@ -2557,7 +2557,7 @@ create view information_schema.view_routine_usage
 ;
 
 alter table information_schema.view_routine_usage
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.view_routine_usage to public;
 
@@ -2567,7 +2567,7 @@ create view information_schema.view_table_usage
 ;
 
 alter table information_schema.view_table_usage
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.view_table_usage to public;
 
@@ -2579,7 +2579,7 @@ as
 ;
 
 alter table information_schema.views
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.views to public;
 
@@ -2589,7 +2589,7 @@ create view information_schema.data_type_privileges
 ;
 
 alter table information_schema.data_type_privileges
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.data_type_privileges to public;
 
@@ -2604,7 +2604,7 @@ as
 ;
 
 alter table information_schema.element_types
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.element_types to public;
 
@@ -2613,7 +2613,7 @@ create view information_schema._pg_foreign_table_columns(nspname, relname, attna
 ;
 
 alter table information_schema._pg_foreign_table_columns
-    owner to smuliava;
+    owner to [please provide owner];
 
 create view information_schema.column_options
             (table_catalog, table_schema, table_name, column_name, option_name, option_value) as
@@ -2621,7 +2621,7 @@ create view information_schema.column_options
 ;
 
 alter table information_schema.column_options
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.column_options to public;
 
@@ -2633,7 +2633,7 @@ as
 ;
 
 alter table information_schema._pg_foreign_data_wrappers
-    owner to smuliava;
+    owner to [please provide owner];
 
 create view information_schema.foreign_data_wrapper_options
             (foreign_data_wrapper_catalog, foreign_data_wrapper_name, option_name, option_value) as
@@ -2641,7 +2641,7 @@ create view information_schema.foreign_data_wrapper_options
 ;
 
 alter table information_schema.foreign_data_wrapper_options
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.foreign_data_wrapper_options to public;
 
@@ -2653,7 +2653,7 @@ as
 ;
 
 alter table information_schema.foreign_data_wrappers
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.foreign_data_wrappers to public;
 
@@ -2665,7 +2665,7 @@ as
 ;
 
 alter table information_schema._pg_foreign_servers
-    owner to smuliava;
+    owner to [please provide owner];
 
 create view information_schema.foreign_server_options
             (foreign_server_catalog, foreign_server_name, option_name, option_value) as
@@ -2673,7 +2673,7 @@ create view information_schema.foreign_server_options
 ;
 
 alter table information_schema.foreign_server_options
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.foreign_server_options to public;
 
@@ -2685,7 +2685,7 @@ as
 ;
 
 alter table information_schema.foreign_servers
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.foreign_servers to public;
 
@@ -2697,7 +2697,7 @@ as
 ;
 
 alter table information_schema._pg_foreign_tables
-    owner to smuliava;
+    owner to [please provide owner];
 
 create view information_schema.foreign_table_options
             (foreign_table_catalog, foreign_table_schema, foreign_table_name, option_name, option_value) as
@@ -2705,7 +2705,7 @@ create view information_schema.foreign_table_options
 ;
 
 alter table information_schema.foreign_table_options
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.foreign_table_options to public;
 
@@ -2716,7 +2716,7 @@ create view information_schema.foreign_tables
 ;
 
 alter table information_schema.foreign_tables
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.foreign_tables to public;
 
@@ -2726,7 +2726,7 @@ create view information_schema._pg_user_mappings
 ;
 
 alter table information_schema._pg_user_mappings
-    owner to smuliava;
+    owner to [please provide owner];
 
 create view information_schema.user_mapping_options
             (authorization_identifier, foreign_server_catalog, foreign_server_name, option_name, option_value) as
@@ -2734,7 +2734,7 @@ create view information_schema.user_mapping_options
 ;
 
 alter table information_schema.user_mapping_options
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.user_mapping_options to public;
 
@@ -2743,7 +2743,7 @@ create view information_schema.user_mappings(authorization_identifier, foreign_s
 ;
 
 alter table information_schema.user_mappings
-    owner to smuliava;
+    owner to [please provide owner];
 
 grant select on information_schema.user_mappings to public;
 
@@ -40643,7 +40643,7 @@ $$
 end;
 $$;
 
-alter function information_schema._pg_expandarray(anyarray, out anyelement, out integer) owner to smuliava;
+alter function information_schema._pg_expandarray(anyarray, out anyelement, out integer) owner to [please provide owner];
 
 create function information_schema._pg_index_position(oid, smallint) returns integer
     stable
@@ -40656,7 +40656,7 @@ $$
 end;
 $$;
 
-alter function information_schema._pg_index_position(oid, smallint) owner to smuliava;
+alter function information_schema._pg_index_position(oid, smallint) owner to [please provide owner];
 
 create function information_schema._pg_truetypid(pg_attribute, pg_type) returns oid
     immutable
@@ -40670,7 +40670,7 @@ $$
 end;
 $$;
 
-alter function information_schema._pg_truetypid(pg_attribute, pg_type) owner to smuliava;
+alter function information_schema._pg_truetypid(pg_attribute, pg_type) owner to [please provide owner];
 
 create function information_schema._pg_truetypmod(pg_attribute, pg_type) returns integer
     immutable
@@ -40684,7 +40684,7 @@ $$
 end;
 $$;
 
-alter function information_schema._pg_truetypmod(pg_attribute, pg_type) owner to smuliava;
+alter function information_schema._pg_truetypmod(pg_attribute, pg_type) owner to [please provide owner];
 
 create function information_schema._pg_char_max_length(typid oid, typmod integer) returns integer
     immutable
@@ -40698,7 +40698,7 @@ $$
 end;
 $$;
 
-alter function information_schema._pg_char_max_length(oid, integer) owner to smuliava;
+alter function information_schema._pg_char_max_length(oid, integer) owner to [please provide owner];
 
 create function information_schema._pg_char_octet_length(typid oid, typmod integer) returns integer
     immutable
@@ -40712,7 +40712,7 @@ $$
 end;
 $$;
 
-alter function information_schema._pg_char_octet_length(oid, integer) owner to smuliava;
+alter function information_schema._pg_char_octet_length(oid, integer) owner to [please provide owner];
 
 create function information_schema._pg_numeric_precision(typid oid, typmod integer) returns integer
     immutable
@@ -40726,7 +40726,7 @@ $$
 end;
 $$;
 
-alter function information_schema._pg_numeric_precision(oid, integer) owner to smuliava;
+alter function information_schema._pg_numeric_precision(oid, integer) owner to [please provide owner];
 
 create function information_schema._pg_numeric_precision_radix(typid oid, typmod integer) returns integer
     immutable
@@ -40740,7 +40740,7 @@ $$
 end;
 $$;
 
-alter function information_schema._pg_numeric_precision_radix(oid, integer) owner to smuliava;
+alter function information_schema._pg_numeric_precision_radix(oid, integer) owner to [please provide owner];
 
 create function information_schema._pg_numeric_scale(typid oid, typmod integer) returns integer
     immutable
@@ -40754,7 +40754,7 @@ $$
 end;
 $$;
 
-alter function information_schema._pg_numeric_scale(oid, integer) owner to smuliava;
+alter function information_schema._pg_numeric_scale(oid, integer) owner to [please provide owner];
 
 create function information_schema._pg_datetime_precision(typid oid, typmod integer) returns integer
     immutable
@@ -40768,7 +40768,7 @@ $$
 end;
 $$;
 
-alter function information_schema._pg_datetime_precision(oid, integer) owner to smuliava;
+alter function information_schema._pg_datetime_precision(oid, integer) owner to [please provide owner];
 
 create function information_schema._pg_interval_type(typid oid, mod integer) returns text
     immutable
@@ -40782,7 +40782,7 @@ $$
 end;
 $$;
 
-alter function information_schema._pg_interval_type(oid, integer) owner to smuliava;
+alter function information_schema._pg_interval_type(oid, integer) owner to [please provide owner];
 
 create function pg_catalog.plpgsql_call_handler()
     language c
@@ -40823,7 +40823,7 @@ BEGIN
 END;
 $$;
 
-alter function public.set_updated_at() owner to smuliava;
+alter function public.set_updated_at() owner to [please provide owner];
 
 create operator pg_catalog.|| (procedure = tsquery_or, leftarg = tsquery, rightarg = tsquery);
 
