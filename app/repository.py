@@ -10,7 +10,7 @@ from psycopg import AsyncConnection
 from psycopg.rows import dict_row
 
 from app.domain import CandidateProfile, NormalizedListing, VacancyForEvaluation
-from app.models import CollectionCounts, CollectionRunDetail, JobAnalysis
+from app.models import CollectionCounts, CollectionRunDetail, EvaluatedVacancy, JobAnalysis
 
 
 def normalise_name(value: str) -> str:
@@ -253,7 +253,59 @@ class PsycopgCollectionRepository:
                         (evaluation_id, finding.finding_type, finding.requirement, finding.candidate_evidence,
                          round(finding.confidence, 3)),
                     )
+        # The session connection is not autocommit and earlier reads already opened a transaction, so the block above is
+        # only a savepoint. Commit now: each evaluation must be durable before the next (minutes-long) model call starts,
+        # and a cancelled/failed run must not roll back evaluations that were already reported as saved.
+        await self.connection.commit()
         return evaluation_id
+
+    async def list_evaluated_vacancies(
+        self, recommendations: list[str], candidate_id: UUID | None, limit: int, offset: int,
+        evaluated_from: datetime | None = None, evaluated_to: datetime | None = None,
+    ) -> list[EvaluatedVacancy]:
+        """Latest completed evaluation per vacancy (and candidate), filtered by recommendation, best score first."""
+        async with self.connection.cursor() as cursor:
+            await cursor.execute(
+                """
+                SELECT e.id AS evaluation_id, e.vacancy_id, e.created_at AS evaluated_at, e.model_name,
+                       e.overall_score, e.technical_score, e.experience_score, e.seniority_score, e.location_score,
+                       e.recommendation, e.summary, e.strengths, e.weaknesses, e.missing_skills,
+                       v.title, v.description, v.seniority, v.location, v.remote_type, v.published_at,
+                       c.name AS company,
+                       (SELECT l.url FROM public.vacancy_listings l
+                        WHERE l.vacancy_id = v.id ORDER BY l.last_seen_at DESC LIMIT 1) AS url,
+                       (SELECT COALESCE(json_agg(json_build_object(
+                                   'requirement', f.requirement, 'finding_type', f.finding_type,
+                                   'candidate_evidence', f.candidate_evidence, 'confidence', COALESCE(f.confidence, 0)::float8
+                               ) ORDER BY f.created_at), '[]'::json)
+                        FROM public.evaluation_findings f WHERE f.evaluation_id = e.id) AS findings
+                FROM (
+                    SELECT DISTINCT ON (vacancy_id, candidate_id) *
+                    FROM public.vacancy_evaluations
+                    WHERE processing_status = 'completed'
+                      AND (%(candidate)s::uuid IS NULL OR candidate_id = %(candidate)s::uuid)
+                    ORDER BY vacancy_id, candidate_id, created_at DESC
+                ) e
+                JOIN public.vacancies v ON v.id = e.vacancy_id
+                LEFT JOIN public.companies c ON c.id = v.company_id
+                WHERE e.recommendation = ANY(%(recommendations)s::text[])
+                  AND (%(evaluated_from)s::timestamptz IS NULL OR e.created_at >= %(evaluated_from)s::timestamptz)
+                  AND (%(evaluated_to)s::timestamptz IS NULL OR e.created_at < %(evaluated_to)s::timestamptz)
+                ORDER BY e.overall_score DESC, e.created_at DESC
+                LIMIT %(limit)s OFFSET %(offset)s
+                """,
+                {"recommendations": recommendations, "candidate": candidate_id, "limit": limit, "offset": offset,
+                 "evaluated_from": evaluated_from, "evaluated_to": evaluated_to},
+            )
+            rows = await cursor.fetchall()
+        return [
+            EvaluatedVacancy(
+                **{key: value for key, value in row.items() if key not in {"strengths", "weaknesses", "missing_skills", "findings"}},
+                strengths=row["strengths"] or [], weaknesses=row["weaknesses"] or [],
+                missing_skills=row["missing_skills"] or [], findings=row["findings"] or [],
+            )
+            for row in rows
+        ]
 
     async def listing_exists(self, source_id: UUID, external_id: str) -> bool:
         async with self.connection.cursor() as cursor:

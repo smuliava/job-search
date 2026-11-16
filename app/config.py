@@ -28,7 +28,11 @@ class Settings:
     linkedin_folder: str = "linkedin-jobs"
     linkedin_poll_seconds: float = 180.0  # Clamped to 2-5 minutes.
     linkedin_candidate_profile_id: str | None = None  # When set, new LinkedIn vacancies are scored by Ollama.
-    collection_candidate_profile_id: str | None = None  # Enables the DOU and Djinni workers (every 10-15 min).
+    collection_candidate_profile_id: str | None = None  # Profile used by the DOU and Djinni workers and the Ollama worker.
+    enable_ollama_processing: bool = False  # Background Ollama worker (checks every 5 min).
+    enable_dou_search: bool = False  # DOU worker (every 10-15 min).
+    enable_djinni_search: bool = False  # Djinni worker (every 10-15 min).
+    enable_linkedin_search: bool = False  # LinkedIn email worker.
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -50,7 +54,16 @@ class Settings:
             linkedin_poll_seconds=min(300.0, max(120.0, float(os.getenv("LINKEDIN_POLL_SECONDS", "180")))),
             linkedin_candidate_profile_id=os.getenv("LINKEDIN_CANDIDATE_PROFILE_ID") or None,
             collection_candidate_profile_id=os.getenv("COLLECTION_CANDIDATE_PROFILE_ID") or os.getenv("LINKEDIN_CANDIDATE_PROFILE_ID") or None,
+            enable_ollama_processing=_env_flag("ENABLE_OLLAMA_PROCESSING"),
+            enable_dou_search=_env_flag("ENABLE_DOU_SEARCH"),
+            enable_djinni_search=_env_flag("ENABLE_DJINNI_SEARCH"),
+            enable_linkedin_search=_env_flag("ENABLE_LINKEDIN_SEARCH"),
         )
+
+
+def _env_flag(name: str) -> bool:
+    """Boolean environment flag; anything other than 1/true/yes/on (case-insensitive) is False."""
+    return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _load_dotenv(path: Path = Path(".env")) -> None:

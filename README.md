@@ -95,3 +95,21 @@ Run the test suite with:
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
 ```
+
+## Background workers
+
+Workers start with the API and are all **off by default**. Enable them in `.env`:
+
+| Flag | Worker |
+| --- | --- |
+| `ENABLE_DOU_SEARCH=true` | DOU collection, persisted, every 10-15 min (random) |
+| `ENABLE_DJINNI_SEARCH=true` | Djinni collection, persisted, every 10-15 min (random) |
+| `ENABLE_LINKEDIN_SEARCH=true` | LinkedIn alert-email worker (needs `IMAP_USER` / `IMAP_PASSWORD`) |
+| `ENABLE_OLLAMA_PROCESSING=true` | Ollama evaluation of unprocessed vacancies, one by one |
+
+DOU, Djinni and Ollama workers use `COLLECTION_CANDIDATE_PROFILE_ID`; without it they stay off.
+
+The Ollama worker evaluates all unprocessed vacancies (same selection as `POST /api/v1/evaluations`, all sources),
+and once none are left it checks again after 5 minutes. The next check only starts after the current processing
+finishes, and it is skipped while an API-triggered evaluation holds the shared lock.
+New LinkedIn vacancies are no longer scored inline; the Ollama worker picks them up.

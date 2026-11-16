@@ -13,7 +13,7 @@ RunStatus = Literal["succeeded", "partial", "failed"]
 
 class CollectionRequest(BaseModel):
     candidate_profile_id: UUID
-    dry_run: bool = True
+    dry_run: bool = False
 
 
 class SourceQueryResult(BaseModel):
@@ -85,7 +85,7 @@ class EvaluationRequest(BaseModel):
     vacancy_id: UUID | None = None
     source: SourceName | None = "dou"
     limit: int = Field(default=3, ge=1, le=50)
-    dry_run: bool = True
+    dry_run: bool = False
 
 
 class EvaluationItem(BaseModel):
@@ -106,6 +106,34 @@ class EvaluationRunResponse(BaseModel):
     model: str
     dry_run: bool
     items: list[EvaluationItem]
+
+
+class EvaluatedVacancy(BaseModel):
+    """A vacancy together with its latest completed AI evaluation, for the UI."""
+
+    evaluation_id: UUID
+    vacancy_id: UUID
+    title: str
+    company: str | None = None
+    url: str | None = None
+    description: str | None = None
+    seniority: str | None = None
+    location: str | None = None
+    remote_type: str | None = None
+    published_at: datetime | None = None
+    evaluated_at: datetime
+    model_name: str
+    overall_score: float
+    technical_score: float
+    experience_score: float
+    seniority_score: float
+    location_score: float
+    recommendation: Recommendation
+    summary: str | None = None
+    strengths: list[str] = Field(default_factory=list)
+    weaknesses: list[str] = Field(default_factory=list)
+    missing_skills: list[MissingSkill] = Field(default_factory=list)
+    findings: list[Finding] = Field(default_factory=list)
 
 
 class CollectionRunDetail(BaseModel):

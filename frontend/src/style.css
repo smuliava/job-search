@@ -1,0 +1,13 @@
+body { font-family: system-ui, sans-serif; margin: 0; background: #f5f6f8; color: #222; }
+main { max-width: 960px; margin: 0 auto; padding: 16px; }
+fieldset { margin-bottom: 16px; }
+label { margin-right: 14px; }
+.card { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 10px 14px; margin-bottom: 10px; }
+.card summary { cursor: pointer; }
+.badge { font-size: 12px; padding: 2px 6px; border-radius: 4px; background: #ddd; }
+.badge.strong_match, .badge.match { background: #c8f0cf; }
+.badge.possible_match { background: #fbeab3; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { border: 1px solid #ddd; padding: 4px 6px; text-align: left; vertical-align: top; }
+.description { white-space: pre-wrap; font-family: inherit; background: #fafafa; padding: 8px; max-height: 400px; overflow: auto; }
+.error { color: #b00020; }

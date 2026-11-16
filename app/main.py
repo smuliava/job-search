@@ -3,11 +3,12 @@ from __future__ import annotations
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from datetime import datetime
 from typing import AsyncIterator
 from uuid import UUID
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 
 from app.config import Settings
 from app.logging import configure_logging
@@ -15,13 +16,14 @@ from app.analyzer import JobAnalyzer
 from app.evaluation_service import EvaluationService
 from app.linkedin import GuestJobFetcher, ImapMailbox, LinkedInWorker, run_forever
 from app.models import (
-    CollectionRequest, CollectionRunDetail, CollectionRunResponse, EvaluationRequest, EvaluationRunResponse,
+    CollectionRequest, CollectionRunDetail, CollectionRunResponse, EvaluatedVacancy, EvaluationRequest, EvaluationRunResponse,
+    Recommendation,
 )
 from app.ollama import OllamaClient
 from app.repository import Database
 from app.service import CollectionService, ProfileNotFoundError, SourceUnavailableError
 from app.sources import DjinniRssAdapter, DouRssAdapter
-from app.workers import run_collection_forever
+from app.workers import run_collection_forever, run_evaluation_forever
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -39,51 +41,62 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return EvaluationService(database.session, JobAnalyzer(ollama), logger, evaluation_lock)
 
     def build_linkedin_worker(database: Database) -> LinkedInWorker | None:
-        if not (settings.imap_user and settings.imap_password):
-            logger.info("linkedin_worker_disabled", extra={"reason": "IMAP_USER / IMAP_PASSWORD not set"})
+        if not settings.enable_linkedin_search:
+            logger.info("linkedin_worker_disabled", extra={"reason": "ENABLE_LINKEDIN_SEARCH is not true"})
             return None
-        profile_id = UUID(settings.linkedin_candidate_profile_id) if settings.linkedin_candidate_profile_id else None
+        if not (settings.imap_user and settings.imap_password):
+            logger.warning("linkedin_worker_disabled", extra={"reason": "IMAP_USER / IMAP_PASSWORD not set"})
+            return None
         logger.info("linkedin_worker_enabled", extra={
             "imap_host": settings.imap_host, "imap_port": settings.imap_port, "imap_user": settings.imap_user,
             "folder": settings.linkedin_folder, "poll_seconds": settings.linkedin_poll_seconds,
-            "ollama_scoring": profile_id is not None, "candidate_profile_id": profile_id,
         })
-
-        async def score_new_listings(count: int) -> None:
-            if profile_id is not None:
-                await build_evaluation_service(database).evaluate(profile_id, "linkedin", None, count, False)
-
         return LinkedInWorker(
             ImapMailbox(settings.imap_host, settings.imap_port, settings.imap_user, settings.imap_password, settings.linkedin_folder, logger),
             database.session,
             GuestJobFetcher(lambda: httpx.AsyncClient(timeout=settings.http_timeout_seconds, follow_redirects=True), logger=logger),
-            logger, score_new_listings,
+            logger,
         )
 
-    def build_collection_workers(database: Database) -> list[asyncio.Task[None]]:
-        if not settings.collection_candidate_profile_id:
-            logger.info("collection_workers_disabled", extra={"reason": "COLLECTION_CANDIDATE_PROFILE_ID / LINKEDIN_CANDIDATE_PROFILE_ID not set"})
+    def build_collection_workers(database: Database, profile_id: UUID | None) -> list[asyncio.Task[None]]:
+        adapters = [
+            adapter for adapter, enabled in (
+                (DouRssAdapter(), settings.enable_dou_search), (DjinniRssAdapter(), settings.enable_djinni_search),
+            ) if enabled
+        ]
+        if not adapters:
+            logger.info("collection_workers_disabled", extra={"reason": "ENABLE_DOU_SEARCH and ENABLE_DJINNI_SEARCH are not true"})
             return []
-        profile_id = UUID(settings.collection_candidate_profile_id)
+        if profile_id is None:
+            logger.warning("collection_workers_disabled", extra={"reason": "COLLECTION_CANDIDATE_PROFILE_ID not set"})
+            return []
         service = CollectionService.create(
             repository_factory=database.session,
             client_factory=lambda: httpx.AsyncClient(timeout=settings.http_timeout_seconds, follow_redirects=True),
             logger=logger,
         )
-        tasks: list[asyncio.Task[None]] = []
-        for adapter in (DouRssAdapter(), DjinniRssAdapter()):
-            tasks.append(asyncio.create_task(run_collection_forever(adapter, service, profile_id, logger)))
-        return tasks
+        return [asyncio.create_task(run_collection_forever(adapter, service, profile_id, logger)) for adapter in adapters]
+
+    def build_evaluation_worker(database: Database, profile_id: UUID | None) -> list[asyncio.Task[None]]:
+        if not settings.enable_ollama_processing:
+            logger.info("evaluation_worker_disabled", extra={"reason": "ENABLE_OLLAMA_PROCESSING is not true"})
+            return []
+        if profile_id is None:
+            logger.warning("evaluation_worker_disabled", extra={"reason": "COLLECTION_CANDIDATE_PROFILE_ID not set"})
+            return []
+        return [asyncio.create_task(run_evaluation_forever(build_evaluation_service(database), profile_id, logger))]
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         tasks: list[asyncio.Task[None]] = []
         if settings.database_url:
             app.state.database = Database(settings.database_url)
+            profile_id = UUID(settings.collection_candidate_profile_id) if settings.collection_candidate_profile_id else None
             worker = build_linkedin_worker(app.state.database)
             if worker is not None:
                 tasks.append(asyncio.create_task(run_forever(worker, settings.linkedin_poll_seconds, logger)))
-            tasks.extend(build_collection_workers(app.state.database))
+            tasks.extend(build_collection_workers(app.state.database, profile_id))
+            tasks.extend(build_evaluation_worker(app.state.database, profile_id))
         try:
             yield
         finally:
@@ -128,6 +141,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Candidate profile was not found") from None
         except RuntimeError as exc:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+    @app.get("/api/v1/evaluated-vacancies", response_model=list[EvaluatedVacancy])
+    async def list_evaluated_vacancies(
+        request: Request,
+        recommendation: list[Recommendation] = Query(default=["match", "possible_match", "strong_match"]),
+        candidate_profile_id: UUID | None = None,
+        evaluated_from: datetime | None = None,
+        evaluated_to: datetime | None = None,
+        limit: int = Query(default=50, ge=1, le=200),
+        offset: int = Query(default=0, ge=0),
+    ) -> list[EvaluatedVacancy]:
+        database = getattr(request.app.state, "database", None)
+        if database is None:
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="DATABASE_URL is not configured")
+        async with database.session() as repository:
+            return await repository.list_evaluated_vacancies(
+                list(recommendation), candidate_profile_id, limit, offset, evaluated_from, evaluated_to,
+            )
 
     @app.get("/health")
     async def health() -> dict[str, str]:

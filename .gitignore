@@ -5,4 +5,6 @@ __pycache__/
 logs/
 .coverage
 htmlcov/
+node_modules/
+frontend/dist/
 

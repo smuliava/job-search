@@ -14,6 +14,24 @@ def test_health_endpoint_is_available_without_database_configuration(tmp_path) -
     assert response.json() == {"status": "ok"}
 
 
+def test_evaluated_vacancies_requires_database_configuration(tmp_path) -> None:
+    app = create_app(Settings(database_url=None, log_dir=tmp_path, http_timeout_seconds=1))
+
+    with TestClient(app) as client:
+        response = client.get("/api/v1/evaluated-vacancies")
+
+    assert response.status_code == 503
+
+
+def test_evaluated_vacancies_rejects_unknown_recommendation(tmp_path) -> None:
+    app = create_app(Settings(database_url=None, log_dir=tmp_path, http_timeout_seconds=1))
+
+    with TestClient(app) as client:
+        response = client.get("/api/v1/evaluated-vacancies", params={"recommendation": "bogus"})
+
+    assert response.status_code == 422
+
+
 def test_collection_endpoint_requires_database_configuration(tmp_path) -> None:
     app = create_app(Settings(database_url=None, log_dir=tmp_path, http_timeout_seconds=1))
 
