@@ -932,15 +932,16 @@ alter table public.companies
 
 create table public.skills
 (
-    id              uuid                     default gen_random_uuid() not null
+    id               uuid                     default gen_random_uuid() not null
         primary key,
-    name            varchar(150)                                       not null,
-    normalized_name varchar(150)                                       not null
+    name             varchar(150)                                       not null,
+    normalized_name  varchar(150)                                       not null
         unique,
-    category        varchar(100),
-    description     text,
-    created_at      timestamp with time zone default now()             not null,
-    updated_at      timestamp with time zone default now()             not null
+    category         varchar(100),
+    description      text,
+    created_at       timestamp with time zone default now()             not null,
+    updated_at       timestamp with time zone default now()             not null,
+    is_search_anchor boolean                  default false             not null
 );
 
 alter table public.skills
