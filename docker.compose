@@ -1,0 +1,28 @@
+
+services:
+  postgres:
+    image: postgres:18.6
+    container_name: job-search-postgres
+    restart: unless-stopped
+
+    network_mode: host
+
+    environment:
+      POSTGRES_DB: job_search
+      POSTGRES_USER: [user name]
+      POSTGRES_PASSWORD: [password]
+
+    command:
+      - postgres
+      - -p
+      - "5442"
+
+    volumes:
+      - /mnt/storage/job-search/postgre:/var/lib/postgresql
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smuliava -d job_search -p 5442"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
