@@ -10,4 +10,5 @@ label { margin-right: 14px; }
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
 th, td { border: 1px solid #ddd; padding: 4px 6px; text-align: left; vertical-align: top; }
 .description { white-space: pre-wrap; font-family: inherit; background: #fafafa; padding: 8px; max-height: 400px; overflow: auto; }
+.card.reviewed { opacity: 0.6; }
 .error { color: #b00020; }

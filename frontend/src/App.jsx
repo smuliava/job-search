@@ -20,6 +20,9 @@ const DATE_RANGES = {
 };
 const DEFAULT_DATE_RANGE = "4h";
 
+const REVIEWED_FILTERS = { all: "All", unreviewed: "Not reviewed", reviewed: "Reviewed" };
+const DEFAULT_REVIEWED_FILTER = "unreviewed";
+
 function List({ title, items }) {
   if (!items?.length) return null;
   return (
@@ -30,10 +33,17 @@ function List({ title, items }) {
   );
 }
 
-function Vacancy({ v }) {
+function Vacancy({ v, onReviewedChange }) {
   return (
-    <details className="card">
+    <details className={`card${v.reviewed ? " reviewed" : ""}`}>
       <summary>
+        <input
+          type="checkbox"
+          title="Mark as reviewed"
+          checked={!!v.reviewed}
+          onClick={(e) => e.stopPropagation()}
+          onChange={(e) => onReviewedChange(v, e.target.checked)}
+        />{" "}
         <span className={`badge ${v.recommendation}`}>{v.recommendation}</span>
         <strong> {v.overall_score}</strong> — {v.title}
         {v.company && <> @ {v.company}</>}
@@ -94,6 +104,7 @@ function Vacancy({ v }) {
 export default function App() {
   const [filter, setFilter] = useState(DEFAULT_FILTER);
   const [dateRange, setDateRange] = useState(DEFAULT_DATE_RANGE);
+  const [reviewedFilter, setReviewedFilter] = useState(DEFAULT_REVIEWED_FILTER);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -104,16 +115,30 @@ export default function App() {
     const [from, to] = DATE_RANGES[dateRange].range();
     if (from) params.set("evaluated_from", from.toISOString());
     if (to) params.set("evaluated_to", to.toISOString());
+    if (reviewedFilter !== "all") params.set("reviewed", reviewedFilter === "reviewed");
     setLoading(true);
     fetch(`/api/v1/evaluated-vacancies?${params}`)
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
       .then((data) => { setItems(data); setError(null); })
-      .catch((e) => setError(e.message))
+      .catch((e) => setError(`Failed to load: ${e.message}`))
       .finally(() => setLoading(false));
-  }, [filter, dateRange]);
+  }, [filter, dateRange, reviewedFilter]);
 
   const toggle = (r) =>
     setFilter((cur) => (cur.includes(r) ? cur.filter((x) => x !== r) : [...cur, r]));
+
+  const setReviewed = (v, reviewed) => {
+    const apply = (value) =>
+      setItems((cur) => cur.map((x) => (x.evaluation_id === v.evaluation_id ? { ...x, reviewed: value } : x)));
+    apply(reviewed); // optimistic; rolled back if the server rejects the change
+    fetch(`/api/v1/evaluations/${v.evaluation_id}/reviewed`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reviewed }),
+    })
+      .then((res) => { if (!res.ok) throw new Error(`HTTP ${res.status}`); })
+      .catch((e) => { apply(!reviewed); setError(`Failed to update reviewed flag: ${e.message}`); });
+  };
 
   return (
     <main>
@@ -134,11 +159,19 @@ export default function App() {
           </label>
         ))}
       </fieldset>
+      <fieldset>
+        <legend>Review status</legend>
+        {Object.entries(REVIEWED_FILTERS).map(([key, label]) => (
+          <label key={key}>
+            <input type="radio" name="reviewedFilter" checked={reviewedFilter === key} onChange={() => setReviewedFilter(key)} /> {label}
+          </label>
+        ))}
+      </fieldset>
 
       {loading && <p>Loading…</p>}
-      {error && <p className="error">Failed to load: {error}</p>}
+      {error && <p className="error">{error}</p>}
       {!loading && !error && <p>{items.length} vacancies</p>}
-      {items.map((v) => <Vacancy key={v.evaluation_id} v={v} />)}
+      {items.map((v) => <Vacancy key={v.evaluation_id} v={v} onReviewedChange={setReviewed} />)}
     </main>
   );
 }

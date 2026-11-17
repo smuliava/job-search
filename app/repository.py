@@ -34,6 +34,7 @@ class CollectionRepository(Protocol):
     async def load_candidate_dossier(self, profile_id: UUID) -> dict[str, Any] | None: ...
     async def load_vacancies_for_evaluation(self, profile_id: UUID, model: str, prompt_version: str, source: str | None, vacancy_id: UUID | None, limit: int) -> list[VacancyForEvaluation]: ...
     async def save_evaluation(self, vacancy_id: UUID, profile_id: UUID, model: str, prompt_version: str, analysis: JobAnalysis, duration_ms: int, raw_response: dict[str, Any]) -> UUID: ...
+    async def set_evaluation_reviewed(self, evaluation_id: UUID, reviewed: bool) -> bool: ...
     async def ensure_source(self, name: str, base_url: str, source_type: str = "rss") -> UUID: ...
     async def listing_exists(self, source_id: UUID, external_id: str) -> bool: ...
     async def create_run(self, source_id: UUID, metadata: dict[str, object]) -> UUID: ...
@@ -262,6 +263,7 @@ class PsycopgCollectionRepository:
     async def list_evaluated_vacancies(
         self, recommendations: list[str], candidate_id: UUID | None, limit: int, offset: int,
         evaluated_from: datetime | None = None, evaluated_to: datetime | None = None,
+        reviewed: bool | None = None,
     ) -> list[EvaluatedVacancy]:
         """Latest completed evaluation per vacancy (and candidate), filtered by recommendation, best score first."""
         async with self.connection.cursor() as cursor:
@@ -269,7 +271,7 @@ class PsycopgCollectionRepository:
                 """
                 SELECT e.id AS evaluation_id, e.vacancy_id, e.created_at AS evaluated_at, e.model_name,
                        e.overall_score, e.technical_score, e.experience_score, e.seniority_score, e.location_score,
-                       e.recommendation, e.summary, e.strengths, e.weaknesses, e.missing_skills,
+                       e.recommendation, e.summary, e.strengths, e.weaknesses, e.missing_skills, e.reviewed,
                        v.title, v.description, v.seniority, v.location, v.remote_type, v.published_at,
                        c.name AS company,
                        (SELECT l.url FROM public.vacancy_listings l
@@ -291,11 +293,12 @@ class PsycopgCollectionRepository:
                 WHERE e.recommendation = ANY(%(recommendations)s::text[])
                   AND (%(evaluated_from)s::timestamptz IS NULL OR e.created_at >= %(evaluated_from)s::timestamptz)
                   AND (%(evaluated_to)s::timestamptz IS NULL OR e.created_at < %(evaluated_to)s::timestamptz)
+                  AND (%(reviewed)s::boolean IS NULL OR e.reviewed = %(reviewed)s::boolean)
                 ORDER BY e.overall_score DESC, e.created_at DESC
                 LIMIT %(limit)s OFFSET %(offset)s
                 """,
                 {"recommendations": recommendations, "candidate": candidate_id, "limit": limit, "offset": offset,
-                 "evaluated_from": evaluated_from, "evaluated_to": evaluated_to},
+                 "evaluated_from": evaluated_from, "evaluated_to": evaluated_to, "reviewed": reviewed},
             )
             rows = await cursor.fetchall()
         return [
@@ -306,6 +309,17 @@ class PsycopgCollectionRepository:
             )
             for row in rows
         ]
+
+    async def set_evaluation_reviewed(self, evaluation_id: UUID, reviewed: bool) -> bool:
+        """Mark an evaluation as reviewed/not reviewed. Returns False when the evaluation does not exist."""
+        async with self.connection.cursor() as cursor:
+            await cursor.execute(
+                "UPDATE public.vacancy_evaluations SET reviewed = %s WHERE id = %s RETURNING id",
+                (reviewed, evaluation_id),
+            )
+            updated = await cursor.fetchone() is not None
+        await self.connection.commit()
+        return updated
 
     async def listing_exists(self, source_id: UUID, external_id: str) -> bool:
         async with self.connection.cursor() as cursor:

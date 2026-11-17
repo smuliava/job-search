@@ -134,6 +134,11 @@ class EvaluatedVacancy(BaseModel):
     weaknesses: list[str] = Field(default_factory=list)
     missing_skills: list[MissingSkill] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
+    reviewed: bool = False
+
+
+class ReviewedUpdate(BaseModel):
+    reviewed: bool
 
 
 class CollectionRunDetail(BaseModel):

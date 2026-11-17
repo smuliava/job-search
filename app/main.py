@@ -17,7 +17,7 @@ from app.evaluation_service import EvaluationService
 from app.linkedin import GuestJobFetcher, ImapMailbox, LinkedInWorker, run_forever
 from app.models import (
     CollectionRequest, CollectionRunDetail, CollectionRunResponse, EvaluatedVacancy, EvaluationRequest, EvaluationRunResponse,
-    Recommendation,
+    Recommendation, ReviewedUpdate,
 )
 from app.ollama import OllamaClient
 from app.repository import Database
@@ -149,6 +149,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         candidate_profile_id: UUID | None = None,
         evaluated_from: datetime | None = None,
         evaluated_to: datetime | None = None,
+        reviewed: bool | None = None,
         limit: int = Query(default=50, ge=1, le=200),
         offset: int = Query(default=0, ge=0),
     ) -> list[EvaluatedVacancy]:
@@ -157,8 +158,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="DATABASE_URL is not configured")
         async with database.session() as repository:
             return await repository.list_evaluated_vacancies(
-                list(recommendation), candidate_profile_id, limit, offset, evaluated_from, evaluated_to,
+                list(recommendation), candidate_profile_id, limit, offset, evaluated_from, evaluated_to, reviewed,
             )
+
+    @app.patch("/api/v1/evaluations/{evaluation_id}/reviewed", response_model=ReviewedUpdate)
+    async def set_evaluation_reviewed(evaluation_id: UUID, body: ReviewedUpdate, request: Request) -> ReviewedUpdate:
+        database = getattr(request.app.state, "database", None)
+        if database is None:
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="DATABASE_URL is not configured")
+        async with database.session() as repository:
+            updated = await repository.set_evaluation_reviewed(evaluation_id, body.reviewed)
+        if not updated:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evaluation was not found")
+        return body
 
     @app.get("/health")
     async def health() -> dict[str, str]:
