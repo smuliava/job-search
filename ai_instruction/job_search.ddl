@@ -1347,7 +1347,8 @@ create table public.vacancy_evaluations
     raw_response       jsonb,
     evaluated_at       timestamp with time zone default now()                          not null,
     created_at         timestamp with time zone default now()                          not null,
-    updated_at         timestamp with time zone default now()                          not null
+    updated_at         timestamp with time zone default now()                          not null,
+    reviewed           boolean                  default false                          not null
 );
 
 alter table public.vacancy_evaluations
