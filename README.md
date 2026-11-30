@@ -104,6 +104,8 @@ Workers start with the API and are all **off by default**. Enable them in `.env`
 | --- | --- |
 | `ENABLE_DOU_SEARCH=true` | DOU collection, persisted, every 10-15 min (random) |
 | `ENABLE_DJINNI_SEARCH=true` | Djinni collection, persisted, every 10-15 min (random) |
+| `ENABLE_REMOTEOK_SEARCH=true` | Remote OK JSON feed (`app/json_sources.py`), one request per cycle filtered locally by search anchors, every 15-30 min |
+| `ENABLE_JOBICY_SEARCH=true` | Jobicy JSON API, one request per search anchor (`tag`), every 15-30 min |
 | `ENABLE_LINKEDIN_SEARCH=true` | LinkedIn alert-email worker (needs `IMAP_USER` / `IMAP_PASSWORD`) |
 | `ENABLE_OLLAMA_PROCESSING=true` | Ollama evaluation of unprocessed vacancies, one by one |
 

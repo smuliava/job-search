@@ -10,7 +10,7 @@ from psycopg import AsyncConnection
 from psycopg.rows import dict_row
 
 from app.domain import CandidateProfile, NormalizedListing, VacancyForEvaluation
-from app.models import CollectionCounts, CollectionRunDetail, EvaluatedVacancy, JobAnalysis
+from app.models import CollectionCounts, CollectionRunDetail, EvaluatedVacancy, EvaluationStats, JobAnalysis
 
 
 def normalise_name(value: str) -> str:
@@ -34,6 +34,7 @@ class CollectionRepository(Protocol):
     async def load_candidate_dossier(self, profile_id: UUID) -> dict[str, Any] | None: ...
     async def load_vacancies_for_evaluation(self, profile_id: UUID, model: str, source: str | None, vacancy_id: UUID | None, limit: int) -> list[VacancyForEvaluation]: ...
     async def save_evaluation(self, vacancy_id: UUID, profile_id: UUID, model: str, prompt_version: str, analysis: JobAnalysis, duration_ms: int, raw_response: dict[str, Any]) -> UUID: ...
+    async def get_evaluation_stats(self, candidate_id: UUID | None) -> EvaluationStats: ...
     async def set_evaluation_reviewed(self, evaluation_id: UUID, reviewed: bool) -> bool: ...
     async def ensure_source(self, name: str, base_url: str, source_type: str = "rss") -> UUID: ...
     async def listing_exists(self, source_id: UUID, external_id: str) -> bool: ...
@@ -310,6 +311,37 @@ class PsycopgCollectionRepository:
             )
             for row in rows
         ]
+
+    async def get_evaluation_stats(self, candidate_id: UUID | None) -> EvaluationStats:
+        """Vacancy / AI processing counters and speed metrics (a vacancy counts as evaluated once it has a
+        completed evaluation for the candidate)."""
+        async with self.connection.cursor() as cursor:
+            await cursor.execute(
+                """
+                WITH ev AS (
+                    SELECT vacancy_id, created_at, processing_time_ms FROM public.vacancy_evaluations
+                    WHERE processing_status = 'completed'
+                      AND (%(candidate)s::uuid IS NULL OR candidate_id = %(candidate)s::uuid)
+                )
+                SELECT
+                  (SELECT COUNT(*) FROM public.vacancies) AS vacancies_total,
+                  (SELECT COUNT(*) FROM public.vacancies WHERE description IS NOT NULL) AS vacancies_with_description,
+                  (SELECT COUNT(DISTINCT vacancy_id) FROM ev) AS vacancies_evaluated,
+                  (SELECT COUNT(*) FROM public.vacancies v WHERE v.description IS NOT NULL AND v.status = 'active'
+                     AND NOT EXISTS (SELECT 1 FROM ev WHERE ev.vacancy_id = v.id)) AS vacancies_pending,
+                  (SELECT COUNT(*) FROM public.vacancies WHERE first_seen_at >= NOW() - INTERVAL '1 hour') AS found_last_hour,
+                  (SELECT COUNT(*) FROM public.vacancies WHERE first_seen_at >= NOW() - INTERVAL '24 hours') AS found_last_24h,
+                  (SELECT COUNT(*) FROM ev WHERE created_at >= NOW() - INTERVAL '1 hour') AS evaluations_last_hour,
+                  (SELECT COUNT(*) FROM ev WHERE created_at >= NOW() - INTERVAL '24 hours') AS evaluations_last_24h,
+                  (SELECT AVG(processing_time_ms)::float8 FROM ev WHERE processing_time_ms IS NOT NULL) AS avg_processing_ms,
+                  (SELECT AVG(processing_time_ms)::float8 FROM ev
+                     WHERE processing_time_ms IS NOT NULL AND created_at >= NOW() - INTERVAL '1 hour') AS avg_processing_ms_last_hour,
+                  (SELECT MAX(created_at) FROM ev) AS last_evaluated_at
+                """,
+                {"candidate": candidate_id},
+            )
+            row = await cursor.fetchone()
+        return EvaluationStats(**row)
 
     async def set_evaluation_reviewed(self, evaluation_id: UUID, reviewed: bool) -> bool:
         """Mark an evaluation as reviewed/not reviewed. Returns False when the evaluation does not exist."""

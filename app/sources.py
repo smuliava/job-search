@@ -174,6 +174,7 @@ def _unique_terms(values: list[str]) -> list[str]:
 class RssSourceAdapter(ABC):
     name: str
     base_url: str
+    source_type: str = "rss"
 
     def build_queries(self, profile: CandidateProfile, skill_terms: list[str] | None = None) -> list[SearchQuery]:
         """Build one feed query per candidate skill (OR semantics across feeds).

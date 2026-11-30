@@ -4,6 +4,7 @@ const RECOMMENDATIONS = ["strong_match", "match", "possible_match", "weak_match"
 const DEFAULT_FILTER = ["match", "possible_match", "strong_match"];
 
 const PAGE_LIMIT = 200; // API maximum
+const STATS_POLL_MS = 30000;
 
 const HOUR = 3600 * 1000;
 const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
@@ -48,6 +49,54 @@ function searchableText(v) {
   ].filter(Boolean).join("\n").toLowerCase();
 }
 
+// Compact duration: 850 ms -> "0.9s", 95 s -> "1m 35s", 2 h 5 m -> "2h 5m".
+function formatDuration(ms) {
+  if (ms === null || ms === undefined || !Number.isFinite(ms)) return "n/a";
+  const s = Math.round(ms / 1000);
+  if (s < 10) return `${(ms / 1000).toFixed(1)}s`;
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ${s % 60}s`;
+  const h = Math.floor(m / 60);
+  return h < 48 ? `${h}h ${m % 60}m` : `${Math.floor(h / 24)}d ${h % 24}h`;
+}
+
+const timeAgo = (iso) => (iso ? `${formatDuration(Date.now() - new Date(iso).getTime())} ago` : "never");
+
+function Stat({ label, value, hint }) {
+  return (
+    <div className="stat" title={hint}>
+      <div className="stat-value">{value}</div>
+      <div className="stat-label">{label}</div>
+    </div>
+  );
+}
+
+function Stats({ stats, shown, loaded }) {
+  if (!stats) return null;
+  const perHour = stats.evaluations_last_hour;
+  const avg = stats.avg_processing_ms_last_hour ?? stats.avg_processing_ms;
+  // Estimate the backlog from the observed per-evaluation time (sequential processing); fall back to hourly throughput.
+  const etaMs = stats.vacancies_pending === 0 ? 0
+    : avg ? stats.vacancies_pending * avg
+    : perHour ? (stats.vacancies_pending / perHour) * HOUR : null;
+  const coverage = stats.vacancies_with_description
+    ? Math.round((stats.vacancies_evaluated / stats.vacancies_with_description) * 100) : 0;
+  return (
+    <section className="stats">
+      <Stat label="Vacancies found" value={stats.vacancies_total} hint="All vacancies collected in the database" />
+      <Stat label="Processed by AI" value={`${stats.vacancies_evaluated} (${coverage}%)`} hint="Vacancies with a completed AI evaluation, share of those with a description" />
+      <Stat label="Waiting for AI" value={stats.vacancies_pending} hint="Active vacancies with a description and no evaluation yet" />
+      <Stat label="Found 1h / 24h" value={`${stats.found_last_hour} / ${stats.found_last_24h}`} hint="New vacancies collected" />
+      <Stat label="Evaluated 1h / 24h" value={`${stats.evaluations_last_hour} / ${stats.evaluations_last_24h}`} hint="Completed AI evaluations" />
+      <Stat label="Avg AI time" value={formatDuration(avg)} hint="Average processing time per vacancy (last hour, or all-time when idle)" />
+      <Stat label="Speed" value={`${perHour}/h`} hint="Evaluations completed in the last hour" />
+      <Stat label="Backlog ETA" value={etaMs === null ? "n/a" : etaMs === 0 ? "done" : `~${formatDuration(etaMs)}`} hint="Estimated time to process the waiting vacancies" />
+      <Stat label="Last evaluated" value={timeAgo(stats.last_evaluated_at)} hint="Time since the latest completed evaluation" />
+      <Stat label="Shown in list" value={`${shown} / ${loaded}`} hint="Matching search / loaded with the current filters" />
+    </section>
+  );
+}
 function List({ title, items, q }) {
   if (!items?.length) return null;
   return (
@@ -137,6 +186,7 @@ export default function App() {
   const [error, setError] = useState(null);
   const [search, setSearch] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [stats, setStats] = useState(null);
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -159,6 +209,17 @@ export default function App() {
     return () => controller.abort();
   }, [filter, dateRange, reviewedFilter, refreshKey]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    const load = () =>
+      fetch("/api/v1/evaluation-stats", { signal: controller.signal, cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+        .then(setStats)
+        .catch(() => {}); // stats are informational; keep the last known values on failure
+    load();
+    const timer = setInterval(load, STATS_POLL_MS);
+    return () => { controller.abort(); clearInterval(timer); };
+  }, [refreshKey]);
   const q = search.trim().toLowerCase();
   const visible = useMemo(
     () => (q ? items.filter((v) => searchableText(v).includes(q)) : items),
@@ -184,6 +245,7 @@ export default function App() {
   return (
     <main>
       <h1>Evaluated vacancies</h1>
+      <Stats stats={stats} shown={visible.length} loaded={items.length} />
       <fieldset>
         <legend>Recommendation</legend>
         {RECOMMENDATIONS.map((r) => (

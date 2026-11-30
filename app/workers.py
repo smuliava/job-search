@@ -9,16 +9,18 @@ from uuid import UUID
 from app.evaluation_service import EvaluationService
 from app.models import CollectionRunResponse
 from app.service import CollectionService, SourceUnavailableError
-from app.sources import RssSourceAdapter
+from app.service import SourceAdapter
 
 EVALUATION_CHECK_SECONDS = 300.0  # 5 minutes
 EVALUATION_BATCH_SIZE = 50
 MIN_INTERVAL_SECONDS = 600.0  # 10 minutes
 MAX_INTERVAL_SECONDS = 900.0  # 15 minutes
+JSON_MIN_INTERVAL_SECONDS = 900.0  # Global remote boards (Remote OK, Jobicy) update less often: 15-30 minutes.
+JSON_MAX_INTERVAL_SECONDS = 1800.0
 
 
 async def run_collection_forever(
-    adapter: RssSourceAdapter,
+    adapter: SourceAdapter,
     service: CollectionService,
     profile_id: UUID,
     logger: logging.Logger,

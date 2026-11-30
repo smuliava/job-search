@@ -33,6 +33,8 @@ class Settings:
     enable_dou_search: bool = False  # DOU worker (every 10-15 min).
     enable_djinni_search: bool = False  # Djinni worker (every 10-15 min).
     enable_linkedin_search: bool = False  # LinkedIn email worker.
+    enable_remoteok_search: bool = False  # Remote OK JSON API worker (every 15-30 min).
+    enable_jobicy_search: bool = False  # Jobicy JSON API worker (every 15-30 min).
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -58,6 +60,8 @@ class Settings:
             enable_dou_search=_env_flag("ENABLE_DOU_SEARCH"),
             enable_djinni_search=_env_flag("ENABLE_DJINNI_SEARCH"),
             enable_linkedin_search=_env_flag("ENABLE_LINKEDIN_SEARCH"),
+            enable_remoteok_search=_env_flag("ENABLE_REMOTEOK_SEARCH"),
+            enable_jobicy_search=_env_flag("ENABLE_JOBICY_SEARCH"),
         )
 
 

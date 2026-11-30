@@ -15,7 +15,10 @@ from app.config import DEFAULT_MAX_VACANCY_AGE
 from app.domain import CandidateProfile, NormalizedListing
 from app.models import CollectionCounts, CollectionRunResponse, SourceQueryResult
 from app.repository import CollectionRepository
+from app.json_sources import JsonSourceAdapter
 from app.sources import RssSourceAdapter, SourceFetchError
+
+SourceAdapter = RssSourceAdapter | JsonSourceAdapter
 
 
 class ProfileNotFoundError(LookupError):
@@ -40,7 +43,7 @@ class CollectionService:
     def create(cls, repository_factory: Callable[[], object], client_factory: Callable[[], httpx.AsyncClient], logger: logging.Logger, max_age: timedelta | None = DEFAULT_MAX_VACANCY_AGE) -> "CollectionService":
         return cls(repository_factory, client_factory, logger, defaultdict(asyncio.Lock), max_age)
 
-    async def collect(self, adapter: RssSourceAdapter, profile_id: UUID, dry_run: bool) -> CollectionRunResponse:
+    async def collect(self, adapter: SourceAdapter, profile_id: UUID, dry_run: bool) -> CollectionRunResponse:
         lock = self._locks[f"{adapter.name}:{profile_id}"]
         if lock.locked():
             raise RuntimeError("A collection run for this source and candidate is already in progress")
@@ -63,11 +66,11 @@ class CollectionService:
         cutoff = datetime.now(UTC) - self.max_age
         return [item for item in listings if item.published_at is None or item.published_at >= cutoff]
 
-    async def _collect_loaded_profile(self, repository: CollectionRepository, adapter: RssSourceAdapter, profile: CandidateProfile, queries: list, dry_run: bool, correlation_id: UUID) -> CollectionRunResponse:
+    async def _collect_loaded_profile(self, repository: CollectionRepository, adapter: SourceAdapter, profile: CandidateProfile, queries: list, dry_run: bool, correlation_id: UUID) -> CollectionRunResponse:
         source_id: UUID | None = None
         run_id: UUID | None = None
         if not dry_run:
-            source_id = await repository.ensure_source(adapter.name, adapter.base_url)
+            source_id = await repository.ensure_source(adapter.name, adapter.base_url, adapter.source_type)
             run_id = await repository.create_run(source_id, {"correlation_id": str(correlation_id), "queries": [query.url for query in queries]})
         counts = CollectionCounts()
         results: list[SourceQueryResult] = []

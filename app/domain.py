@@ -22,6 +22,7 @@ class SearchQuery:
     remote_preference: str
     url: str
     unsupported_preferences: tuple[str, ...]
+    terms: tuple[str, ...] = ()  # Search anchors the query covers (used by local filtering in JSON sources).
 
 
 @dataclass(frozen=True, slots=True)

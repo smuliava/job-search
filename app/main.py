@@ -16,14 +16,17 @@ from app.analyzer import JobAnalyzer
 from app.evaluation_service import EvaluationService
 from app.linkedin import GuestJobFetcher, ImapMailbox, LinkedInWorker, run_forever
 from app.models import (
-    CollectionRequest, CollectionRunDetail, CollectionRunResponse, EvaluatedVacancy, EvaluationRequest, EvaluationRunResponse,
+    CollectionRequest, CollectionRunDetail, CollectionRunResponse, EvaluatedVacancy, EvaluationRequest, EvaluationStats, EvaluationRunResponse,
     Recommendation, ReviewedUpdate,
 )
 from app.ollama import OllamaClient
 from app.repository import Database
 from app.service import CollectionService, ProfileNotFoundError, SourceUnavailableError
+from app.json_sources import JobicyAdapter, RemoteOkAdapter
 from app.sources import DjinniRssAdapter, DouRssAdapter
-from app.workers import run_collection_forever, run_evaluation_forever
+from app.workers import (
+    JSON_MAX_INTERVAL_SECONDS, JSON_MIN_INTERVAL_SECONDS, run_collection_forever, run_evaluation_forever,
+)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -62,10 +65,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         adapters = [
             adapter for adapter, enabled in (
                 (DouRssAdapter(), settings.enable_dou_search), (DjinniRssAdapter(), settings.enable_djinni_search),
+                (RemoteOkAdapter(), settings.enable_remoteok_search), (JobicyAdapter(), settings.enable_jobicy_search),
             ) if enabled
         ]
         if not adapters:
-            logger.info("collection_workers_disabled", extra={"reason": "ENABLE_DOU_SEARCH and ENABLE_DJINNI_SEARCH are not true"})
+            logger.info("collection_workers_disabled", extra={"reason": "No ENABLE_*_SEARCH collection flag is true"})
             return []
         if profile_id is None:
             logger.warning("collection_workers_disabled", extra={"reason": "COLLECTION_CANDIDATE_PROFILE_ID not set"})
@@ -75,7 +79,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             client_factory=lambda: httpx.AsyncClient(timeout=settings.http_timeout_seconds, follow_redirects=True),
             logger=logger,
         )
-        return [asyncio.create_task(run_collection_forever(adapter, service, profile_id, logger)) for adapter in adapters]
+        return [
+            asyncio.create_task(
+                run_collection_forever(adapter, service, profile_id, logger, **(
+                    {"min_seconds": JSON_MIN_INTERVAL_SECONDS, "max_seconds": JSON_MAX_INTERVAL_SECONDS}
+                    if isinstance(adapter, (RemoteOkAdapter, JobicyAdapter)) else {}
+                ))
+            )
+            for adapter in adapters
+        ]
 
     def build_evaluation_worker(database: Database, profile_id: UUID | None) -> list[asyncio.Task[None]]:
         if not settings.enable_ollama_processing:
@@ -115,7 +127,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             logger=logger,
         )
 
-    async def run_collection(adapter: DouRssAdapter | DjinniRssAdapter, body: CollectionRequest, service: CollectionService) -> CollectionRunResponse:
+    async def run_collection(adapter: DouRssAdapter | DjinniRssAdapter | RemoteOkAdapter | JobicyAdapter, body: CollectionRequest, service: CollectionService) -> CollectionRunResponse:
         try:
             return await service.collect(adapter, body.candidate_profile_id, body.dry_run)
         except ProfileNotFoundError:
@@ -161,6 +173,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 list(recommendation), candidate_profile_id, limit, offset, evaluated_from, evaluated_to, reviewed,
             )
 
+    @app.get("/api/v1/evaluation-stats", response_model=EvaluationStats)
+    async def get_evaluation_stats(request: Request, candidate_profile_id: UUID | None = None) -> EvaluationStats:
+        database = getattr(request.app.state, "database", None)
+        if database is None:
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="DATABASE_URL is not configured")
+        async with database.session() as repository:
+            return await repository.get_evaluation_stats(candidate_profile_id)
+
     @app.patch("/api/v1/evaluations/{evaluation_id}/reviewed", response_model=ReviewedUpdate)
     async def set_evaluation_reviewed(evaluation_id: UUID, body: ReviewedUpdate, request: Request) -> ReviewedUpdate:
         database = getattr(request.app.state, "database", None)
@@ -183,6 +203,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/api/v1/collections/djinni", response_model=CollectionRunResponse)
     async def collect_djinni(body: CollectionRequest, service: CollectionService = Depends(get_service)) -> CollectionRunResponse:
         return await run_collection(DjinniRssAdapter(), body, service)
+
+    @app.post("/api/v1/collections/remoteok", response_model=CollectionRunResponse)
+    async def collect_remoteok(body: CollectionRequest, service: CollectionService = Depends(get_service)) -> CollectionRunResponse:
+        return await run_collection(RemoteOkAdapter(), body, service)
+
+    @app.post("/api/v1/collections/jobicy", response_model=CollectionRunResponse)
+    async def collect_jobicy(body: CollectionRequest, service: CollectionService = Depends(get_service)) -> CollectionRunResponse:
+        return await run_collection(JobicyAdapter(), body, service)
 
     @app.get("/api/v1/collection-runs/{run_id}", response_model=CollectionRunDetail)
     async def get_collection_run(run_id: UUID, request: Request) -> CollectionRunDetail:

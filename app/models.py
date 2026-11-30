@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field, HttpUrl
 
 
-SourceName = Literal["dou", "djinni"]
+SourceName = Literal["dou", "djinni", "remoteok", "jobicy"]
 RunStatus = Literal["succeeded", "partial", "failed"]
 
 
@@ -136,6 +136,21 @@ class EvaluatedVacancy(BaseModel):
     findings: list[Finding] = Field(default_factory=list)
     reviewed: bool = False
 
+
+class EvaluationStats(BaseModel):
+    """Collection / AI processing metrics for the UI header."""
+
+    vacancies_total: int
+    vacancies_with_description: int
+    vacancies_evaluated: int
+    vacancies_pending: int
+    found_last_hour: int
+    found_last_24h: int
+    evaluations_last_hour: int
+    evaluations_last_24h: int
+    avg_processing_ms: float | None = None
+    avg_processing_ms_last_hour: float | None = None
+    last_evaluated_at: datetime | None = None
 
 class ReviewedUpdate(BaseModel):
     reviewed: bool

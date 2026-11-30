@@ -26,7 +26,7 @@ class FakeRepository:
     async def load_skill_terms(self, profile_id: UUID) -> list[str]:
         return []
 
-    async def ensure_source(self, name: str, base_url: str) -> UUID:
+    async def ensure_source(self, name: str, base_url: str, source_type: str = "rss") -> UUID:
         return uuid4()
 
     async def create_run(self, source_id: UUID, metadata: dict[str, object]) -> UUID:
