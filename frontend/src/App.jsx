@@ -1,13 +1,16 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 
-const RECOMMENDATIONS = ["strong_match", "match", "possible_match", "weak_match", "reject"];
+const RECOMMENDATIONS = ["strong_match", "match", "possible_match", "weak_match", "reject", "reject_by_location"];
 const DEFAULT_FILTER = ["match", "possible_match", "strong_match"];
+
+const PAGE_LIMIT = 200; // API maximum
 
 const HOUR = 3600 * 1000;
 const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
 
 // Each range returns [from, to) in the browser's local time; `to` is null for "until now".
 const DATE_RANGES = {
+  all: { label: "All dates", range: () => [null, null] },
   today: { label: "Today", range: () => [startOfToday(), null] },
   yesterday: {
     label: "Yesterday",
@@ -23,19 +26,41 @@ const DEFAULT_DATE_RANGE = "4h";
 const REVIEWED_FILTERS = { all: "All", unreviewed: "Not reviewed", reviewed: "Reviewed" };
 const DEFAULT_REVIEWED_FILTER = "unreviewed";
 
-function List({ title, items }) {
+const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function Hl({ text, q }) {
+  if (text === null || text === undefined || text === "") return text ?? null;
+  const str = String(text);
+  if (!q) return str;
+  const parts = str.split(new RegExp(`(${escapeRegExp(q)})`, "gi"));
+  return parts.map((p, i) => (i % 2 === 1 ? <mark key={i}>{p}</mark> : p));
+}
+
+// All text shown for a vacancy; used for searching.
+function searchableText(v) {
+  return [
+    v.title, v.company, v.location, v.remote_type, v.seniority, v.recommendation, v.model_name,
+    v.summary, v.description,
+    ...(v.strengths || []),
+    ...(v.weaknesses || []),
+    ...(v.missing_skills || []).flatMap((m) => [m.skill, m.requirement_type, m.comment]),
+    ...(v.findings || []).flatMap((f) => [f.requirement, f.finding_type, f.candidate_evidence]),
+  ].filter(Boolean).join("\n").toLowerCase();
+}
+
+function List({ title, items, q }) {
   if (!items?.length) return null;
   return (
     <>
       <h4>{title}</h4>
-      <ul>{items.map((item, i) => <li key={i}>{item}</li>)}</ul>
+      <ul>{items.map((item, i) => <li key={i}><Hl text={item} q={q} /></li>)}</ul>
     </>
   );
 }
 
-function Vacancy({ v, onReviewedChange }) {
+function Vacancy({ v, onReviewedChange, q }) {
   return (
-    <details className={`card${v.reviewed ? " reviewed" : ""}`}>
+    <details className={`card${v.reviewed ? " reviewed" : ""}`} open={q ? true : undefined}>
       <summary>
         <input
           type="checkbox"
@@ -45,13 +70,13 @@ function Vacancy({ v, onReviewedChange }) {
           onChange={(e) => onReviewedChange(v, e.target.checked)}
         />{" "}
         <span className={`badge ${v.recommendation}`}>{v.recommendation}</span>
-        <strong> {v.overall_score}</strong> — {v.title}
-        {v.company && <> @ {v.company}</>}
+        <strong> {v.overall_score}</strong> — <Hl text={v.title} q={q} />
+        {v.company && <> @ <Hl text={v.company} q={q} /></>}
       </summary>
 
       <p>
         {v.url ? <a href={v.url} target="_blank" rel="noreferrer">Open vacancy</a> : "No link"}
-        {[v.location, v.remote_type, v.seniority].filter(Boolean).map((x) => ` · ${x}`)}
+        {[v.location, v.remote_type, v.seniority].filter(Boolean).map((x, i) => <React.Fragment key={i}> · <Hl text={x} q={q} /></React.Fragment>)}
       </p>
 
       <h4>AI evaluation ({v.model_name}, {new Date(v.evaluated_at).toLocaleString()})</h4>
@@ -59,16 +84,19 @@ function Vacancy({ v, onReviewedChange }) {
         Overall {v.overall_score} · Technical {v.technical_score} · Experience {v.experience_score} ·
         Seniority {v.seniority_score} · Location {v.location_score}
       </p>
-      {v.summary && <p>{v.summary}</p>}
-      <List title="Strengths" items={v.strengths} />
-      <List title="Weaknesses" items={v.weaknesses} />
+      {v.summary && <p><Hl text={v.summary} q={q} /></p>}
+      <List title="Strengths" items={v.strengths} q={q} />
+      <List title="Weaknesses" items={v.weaknesses} q={q} />
 
       {v.missing_skills?.length > 0 && (
         <>
           <h4>Missing skills</h4>
           <ul>
             {v.missing_skills.map((m, i) => (
-              <li key={i}>{m.skill} ({m.requirement_type}){m.comment && `: ${m.comment}`}</li>
+              <li key={i}>
+                <Hl text={m.skill} q={q} /> (<Hl text={m.requirement_type} q={q} />)
+                {m.comment && <>: <Hl text={m.comment} q={q} /></>}
+              </li>
             ))}
           </ul>
         </>
@@ -84,9 +112,9 @@ function Vacancy({ v, onReviewedChange }) {
             <tbody>
               {v.findings.map((f, i) => (
                 <tr key={i}>
-                  <td>{f.requirement}</td>
-                  <td>{f.finding_type}</td>
-                  <td>{f.candidate_evidence}</td>
+                  <td><Hl text={f.requirement} q={q} /></td>
+                  <td><Hl text={f.finding_type} q={q} /></td>
+                  <td><Hl text={f.candidate_evidence} q={q} /></td>
                   <td>{f.confidence}</td>
                 </tr>
               ))}
@@ -96,11 +124,10 @@ function Vacancy({ v, onReviewedChange }) {
       )}
 
       <h4>Description</h4>
-      <pre className="description">{v.description || "No description"}</pre>
+      <pre className="description">{v.description ? <Hl text={v.description} q={q} /> : "No description"}</pre>
     </details>
   );
 }
-
 export default function App() {
   const [filter, setFilter] = useState(DEFAULT_FILTER);
   const [dateRange, setDateRange] = useState(DEFAULT_DATE_RANGE);
@@ -108,6 +135,8 @@ export default function App() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [search, setSearch] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -116,13 +145,25 @@ export default function App() {
     if (from) params.set("evaluated_from", from.toISOString());
     if (to) params.set("evaluated_to", to.toISOString());
     if (reviewedFilter !== "all") params.set("reviewed", reviewedFilter === "reviewed");
+    params.set("limit", String(PAGE_LIMIT));
     setLoading(true);
-    fetch(`/api/v1/evaluated-vacancies?${params}`)
+    const controller = new AbortController(); // drop responses of superseded requests
+    fetch(`/api/v1/evaluated-vacancies?${params}`, { signal: controller.signal, cache: "no-store" })
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
-      .then((data) => { setItems(data); setError(null); })
-      .catch((e) => setError(`Failed to load: ${e.message}`))
-      .finally(() => setLoading(false));
-  }, [filter, dateRange, reviewedFilter]);
+      .then((data) => { setItems(data); setError(null); setLoading(false); })
+      .catch((e) => {
+        if (e.name === "AbortError") return;
+        setError(`Failed to load: ${e.message}`);
+        setLoading(false);
+      });
+    return () => controller.abort();
+  }, [filter, dateRange, reviewedFilter, refreshKey]);
+
+  const q = search.trim().toLowerCase();
+  const visible = useMemo(
+    () => (q ? items.filter((v) => searchableText(v).includes(q)) : items),
+    [items, q],
+  );
 
   const toggle = (r) =>
     setFilter((cur) => (cur.includes(r) ? cur.filter((x) => x !== r) : [...cur, r]));
@@ -168,10 +209,30 @@ export default function App() {
         ))}
       </fieldset>
 
+      <div className="toolbar">
+        <input
+          type="search"
+          className="search"
+          placeholder="Search in title, description, evaluation…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <button type="button" onClick={() => setRefreshKey((k) => k + 1)} disabled={loading}>
+          {loading ? "Refreshing…" : "Refresh"}
+        </button>
+      </div>
+
       {loading && <p>Loading…</p>}
       {error && <p className="error">{error}</p>}
-      {!loading && !error && <p>{items.length} vacancies</p>}
-      {items.map((v) => <Vacancy key={v.evaluation_id} v={v} onReviewedChange={setReviewed} />)}
+      {!loading && items.length >= PAGE_LIMIT && (
+        <p className="error">
+          Only the top {PAGE_LIMIT} vacancies by score are loaded; narrow the date range to see the rest.
+        </p>
+      )}
+      {!loading && !error && (
+        <p>{visible.length} vacancies{q && ` matching "${search.trim()}" (of ${items.length})`}</p>
+      )}
+      {visible.map((v) => <Vacancy key={v.evaluation_id} v={v} onReviewedChange={setReviewed} q={search.trim()} />)}
     </main>
   );
 }

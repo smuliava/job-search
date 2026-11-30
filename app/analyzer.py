@@ -10,7 +10,7 @@ from app.domain import VacancyForEvaluation
 from app.models import JobAnalysis
 from app.ollama import OllamaClient, OllamaError, ProgressCallback
 
-PROMPT_VERSION = "fit-v1"
+PROMPT_VERSION = "fit-v1.01"
 MAX_DESCRIPTION_CHARS = 12000
 
 SYSTEM_PROMPT = """You are an expert technical recruiter assessing how well ONE candidate fits ONE job vacancy.
@@ -35,6 +35,8 @@ Rules:
 - candidate_evidence must quote or paraphrase a concrete profile fact (company, role, skill, years), or be null.
 - Write summary, strengths, weaknesses and comments in English, even if the vacancy is in Ukrainian.
 - Answer with a single JSON object matching the provided schema and nothing else.
+- If location is not specified, assume it is remote.
+- If location is specified and it is not remote (hybrid, on-site), mark it as reject_by_location if outside of Ukraine.
 
 MASTER PROFILE (JSON):
 """

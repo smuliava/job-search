@@ -51,7 +51,7 @@ class EvaluationService:
                     projects=len(dossier.get("projects", [])),
                 )
                 vacancies = await repository.load_vacancies_for_evaluation(
-                    profile_id, self.analyzer.model, PROMPT_VERSION, source, vacancy_id, limit,
+                    profile_id, self.analyzer.model, source, vacancy_id, limit,
                 )
                 self._log("vacancies_selected", **run, count=len(vacancies), titles=[v.title for v in vacancies])
                 for position, vacancy in enumerate(vacancies, start=1):

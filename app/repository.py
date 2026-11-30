@@ -32,7 +32,7 @@ class CollectionRepository(Protocol):
     async def load_profile(self, profile_id: UUID) -> CandidateProfile | None: ...
     async def load_skill_terms(self, profile_id: UUID) -> list[str]: ...
     async def load_candidate_dossier(self, profile_id: UUID) -> dict[str, Any] | None: ...
-    async def load_vacancies_for_evaluation(self, profile_id: UUID, model: str, prompt_version: str, source: str | None, vacancy_id: UUID | None, limit: int) -> list[VacancyForEvaluation]: ...
+    async def load_vacancies_for_evaluation(self, profile_id: UUID, model: str, source: str | None, vacancy_id: UUID | None, limit: int) -> list[VacancyForEvaluation]: ...
     async def save_evaluation(self, vacancy_id: UUID, profile_id: UUID, model: str, prompt_version: str, analysis: JobAnalysis, duration_ms: int, raw_response: dict[str, Any]) -> UUID: ...
     async def set_evaluation_reviewed(self, evaluation_id: UUID, reviewed: bool) -> bool: ...
     async def ensure_source(self, name: str, base_url: str, source_type: str = "rss") -> UUID: ...
@@ -177,9 +177,10 @@ class PsycopgCollectionRepository:
         return json.loads(json.dumps(dossier, default=_json_default))
 
     async def load_vacancies_for_evaluation(
-        self, profile_id: UUID, model: str, prompt_version: str, source: str | None, vacancy_id: UUID | None, limit: int,
+        self, profile_id: UUID, model: str, source: str | None, vacancy_id: UUID | None, limit: int,
     ) -> list[VacancyForEvaluation]:
-        """Newest vacancies with a description; skips ones this candidate already has a completed evaluation for."""
+        """Newest vacancies with a description; skips ones this candidate already has a completed evaluation
+        for with this model (the prompt version is deliberately ignored)."""
         async with self.connection.cursor() as cursor:
             await cursor.execute(
                 """
@@ -200,7 +201,7 @@ class PsycopgCollectionRepository:
                                   WHERE l.vacancy_id = v.id AND (%(source)s::text IS NULL OR js.name = %(source)s::text))
                       AND NOT EXISTS (SELECT 1 FROM public.vacancy_evaluations e
                                       WHERE e.vacancy_id = v.id AND e.candidate_id = %(candidate)s::uuid
-                                        AND e.model_name = %(model)s AND e.prompt_version = %(prompt)s
+                                        AND e.model_name = %(model)s
                                         AND e.processing_status = 'completed')
                     )
                   )
@@ -208,7 +209,7 @@ class PsycopgCollectionRepository:
                 LIMIT %(limit)s
                 """,
                 {"source": source, "vacancy_id": vacancy_id, "candidate": profile_id, "model": model,
-                 "prompt": prompt_version, "limit": limit},
+                 "limit": limit},
             )
             rows = await cursor.fetchall()
         return [

@@ -46,7 +46,7 @@ class CollectionRunResponse(BaseModel):
 
 
 Score = Annotated[int, Field(ge=0, le=100)]
-Recommendation = Literal["strong_match", "match", "possible_match", "weak_match", "reject"]
+Recommendation = Literal["strong_match", "match", "possible_match", "weak_match", "reject", "reject_by_location"]
 FindingType = Literal["matched", "partially_matched", "missing", "uncertain", "additional_strength"]
 RequirementType = Literal["required", "preferred", "nice_to_have"]
 

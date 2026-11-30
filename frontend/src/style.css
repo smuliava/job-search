@@ -7,8 +7,14 @@ label { margin-right: 14px; }
 .badge { font-size: 12px; padding: 2px 6px; border-radius: 4px; background: #ddd; }
 .badge.strong_match, .badge.match { background: #c8f0cf; }
 .badge.possible_match { background: #fbeab3; }
+.badge.reject_by_location { background: #f5c6cb; }
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
 th, td { border: 1px solid #ddd; padding: 4px 6px; text-align: left; vertical-align: top; }
 .description { white-space: pre-wrap; font-family: inherit; background: #fafafa; padding: 8px; max-height: 400px; overflow: auto; }
 .card.reviewed { opacity: 0.6; }
 .error { color: #b00020; }
+.toolbar { display: flex; gap: 8px; margin-bottom: 12px; }
+.toolbar button { padding: 8px 14px; font-size: 15px; cursor: pointer; }
+.search { flex: 1; box-sizing: border-box; padding: 8px 10px; font-size: 15px; }
+mark { background: #ffe066; padding: 0; }
+
